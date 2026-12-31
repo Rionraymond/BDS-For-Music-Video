@@ -4,3 +4,4 @@ members = [
     "audio/bds/rust",
     "core/av-sync",
 ]
+exclude = ["src-tauri"]
