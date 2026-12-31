@@ -33,6 +33,9 @@ jobs:
           node --version
           npm --version
 
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+
       - name: Install web dependencies
         working-directory: web
         run: npm install --no-audit --no-fund
