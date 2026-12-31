@@ -26,12 +26,14 @@
 - [ ] Implement MP4 muxing with BDS and AAC-LC audio tracks.
 - [ ] Add synchronization, seeking, and long-duration tests.
 
-## Windows desktop packaging (scaffold added; build pending)
+## Windows desktop packaging (portable-first; build pending)
 - [x] Add Tauri 2 desktop shell around the existing multi-page BDS web app.
-- [x] Configure Windows NSIS installer output (.exe).
-- [x] Add GitHub Actions workflow to build and upload the Windows installer artifact.
+- [x] Change the first Windows delivery target to a portable executable (Tauri build with --no-bundle).
+- [x] Add GitHub Actions packaging for both the standalone .exe and a ZIP containing the .exe plus usage notes.
+- [x] Keep NSIS installer configuration reserved for a later installer phase; it is not built by the current workflow.
 - [x] Keep the Tauri shell separate from the audio/synchronization Cargo workspace.
-- [ ] Confirm Windows CI build succeeds and download/test the generated installer.
+- [ ] Confirm Windows CI produces the portable executable and ZIP artifact.
+- [ ] Test launch on Windows, including WebView2 Runtime availability.
 - [ ] Verify BDS audio playback and MP4/VBDS workflows inside the packaged desktop app.
 
 ## Qualification policy
