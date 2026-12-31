@@ -1,4 +1,4 @@
-name: BDS Video Windows Desktop
+name: BDS Video Windows Portable
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
+  build-windows-portable:
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -25,14 +25,6 @@ jobs:
           cache: npm
           cache-dependency-path: web/package.json
 
-      - name: Install WebView2 and native build prerequisites
-        shell: pwsh
-        run: |
-          rustc --version
-          cargo --version
-          node --version
-          npm --version
-
       - name: Install wasm-pack
         run: cargo install wasm-pack --locked
 
@@ -40,14 +32,47 @@ jobs:
         working-directory: web
         run: npm install --no-audit --no-fund
 
-      - name: Build BDS Video desktop installer
+      - name: Build portable Windows executable (no installer)
         working-directory: web
-        run: npm run desktop:build
+        run: npm run desktop:build -- --no-bundle
 
-      - name: Upload Windows installer
+      - name: Assemble portable package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "src-tauri/target/release/bds-for-music-video.exe"
+          if (!(Test-Path $exe)) {
+            throw "Portable executable was not produced: $exe"
+          }
+          New-Item -ItemType Directory -Force -Path "dist-portable/BDS-Video-Portable" | Out-Null
+          Copy-Item $exe "dist-portable/BDS-Video-Portable/BDS-Video-Portable.exe"
+          @"
+          BDS Video Portable
+
+          Run BDS-Video-Portable.exe directly. No BDS Video installation is required.
+
+          Windows requirement:
+          Microsoft Edge WebView2 Runtime must be available on the system.
+          Most supported Windows 10/11 systems already include it. If the app
+          reports that WebView2 is missing, install the official WebView2 Runtime.
+
+          This is an early development build. Keep a backup of important media
+          and do not treat this build as a release until playback tests pass.
+          "@ | Set-Content "dist-portable/BDS-Video-Portable/README.txt" -Encoding UTF8
+          Compress-Archive -Path "dist-portable/BDS-Video-Portable/*" -DestinationPath "dist-portable/BDS-Video-Portable.zip" -Force
+
+      - name: Upload portable executable
         uses: actions/upload-artifact@v4
         with:
-          name: BDS-Video-Windows-Setup
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          name: BDS-Video-Portable-EXE
+          path: dist-portable/BDS-Video-Portable/BDS-Video-Portable.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BDS-Video-Portable-ZIP
+          path: dist-portable/BDS-Video-Portable.zip
           if-no-files-found: error
           retention-days: 30
