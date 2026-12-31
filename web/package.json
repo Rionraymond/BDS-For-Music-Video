@@ -16,6 +16,7 @@
     "vite": "^6.0.0"
   },
   "dependencies": {
-    "@wasm-audio-decoders/flac": "^0.2.12"
+    "@wasm-audio-decoders/flac": "^0.2.12",
+    "mediabunny": "^1.66.8"
   }
 }
