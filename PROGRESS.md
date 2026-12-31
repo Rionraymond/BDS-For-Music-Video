@@ -12,7 +12,7 @@
 - [x] Add Cargo workspace entries for BDS audio and VBDS synchronization core.
 - [x] Add initial deterministic timestamp and video scheduling primitives with unit tests.
 - [x] Add MP4 browser playback workbench and frame callback diagnostics.
-- [x] Add Rust and web CI workflow.
+- [x] Add a bounded, PTS-ordered decoded-frame queue with explicit backpressure.
 - [ ] Run full Rust and browser test suites in this repository.
 - [ ] Verify copied web module import graph and build scripts in CI.
 - [ ] Add an explicit adapter boundary between VBDS and BDS audio.
@@ -20,7 +20,7 @@
 ## Phase 2 — Video pipeline (in progress)
 - [ ] Select media backend and confirm codec licensing/redistribution.
 - [ ] Implement MP4 demux and inspect source timestamps.
-- [ ] Implement video decoder adapter and bounded frame queue.
+- [ ] Implement video decoder adapter and connect it to the bounded frame queue.
 - [ ] Connect audio-master scheduler to actual playback output clock.
 - [ ] Implement VBDS packet/chunk reader and writer.
 - [ ] Implement MP4 muxing with BDS and AAC-LC audio tracks.
