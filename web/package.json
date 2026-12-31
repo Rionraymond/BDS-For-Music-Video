@@ -1,0 +1,21 @@
+{
+  "name": "bds-api-engine",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build:wasm": "cd .. && wasm-pack build rust --target web --out-dir ../web/pkg --out-name bds_core",
+    "build": "npm run build:wasm && npm run build:web",
+    "test": "node --test test/*.test.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "build:web": "vite build",
+    "pretest": "npm run build:wasm"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  },
+  "dependencies": {
+    "@wasm-audio-decoders/flac": "^0.2.12"
+  }
+}

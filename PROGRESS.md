@@ -1,29 +1,36 @@
 # BDS Video Progress
 
-## Current phase: 0 — repository and architecture baseline
+## Phase 0 — Repository baseline (complete)
+- [x] Repository and GPL-3.0 license baseline.
+- [x] Native .vbds extension and VBDS signature selected.
+- [x] Initial container and synchronization requirements documented.
 
-- [x] Repository created.
-- [x] Native extension selected: .vbds.
-- [x] Native signature selected: VBDS.
-- [x] Existing BDS Music .bds / BDS1 compatibility protected by design.
-- [x] Initial A/V synchronization targets documented.
-- [ ] Confirm and freeze VBDS binary layout.
-- [ ] Define timestamp timebase, track IDs, and index strategy.
-- [ ] Select implementation language and media backend.
-- [ ] Add container reader/writer and unit tests.
-- [ ] Integrate BDS audio through the existing BDS Audio Engine.
-- [ ] Add AAC-LC compatibility track.
-- [ ] Add MP4 import/export path.
-- [ ] Implement player scheduling, seeking, and adaptive buffering.
-- [ ] Run synchronization and long-duration qualification.
+## Phase 1 — BDS audio foundation (source integration started)
+- [x] Create feature branch feature/bds-audio-core.
+- [x] Import Rust BDS engine crate source from BDS-API-Engine branch feature/bds16-osr128.
+- [x] Import browser BDS encoder/decoder/playback modules and their existing test files.
+- [x] Add Cargo workspace entries for BDS audio and VBDS synchronization core.
+- [x] Add initial deterministic timestamp and video scheduling primitives with unit tests.
+- [ ] Run full Rust and browser test suites in this repository.
+- [ ] Verify the copied web module import graph and build scripts.
+- [ ] Add an explicit adapter boundary between VBDS and BDS audio.
+
+## Phase 2 — Video pipeline (next)
+- [ ] Select media backend and confirm codec licensing/redistribution.
+- [ ] Implement MP4 demux and inspect source timestamps.
+- [ ] Implement video decoder adapter and bounded frame queue.
+- [ ] Connect audio-master scheduler to actual playback output clock.
+- [ ] Implement VBDS packet/chunk reader and writer.
+- [ ] Implement MP4 muxing with BDS and AAC-LC audio tracks.
+- [ ] Add synchronization, seeking, and long-duration tests.
 
 ## Qualification policy
+Copied tests are regression tests, not proof of passing tests in this repository.
+BDS16 remains experimental until real-music and actual playback qualification
+criteria pass. Synthetic fixtures are diagnostic only. Do not trade audio
+quality or test coverage for speed.
 
-A feature is not marked complete because it compiles or plays once. Container, synchronization, performance, and audio-quality checks must pass at their relevant checkpoints. Real music files remain the primary evidence for BDS audio quality; synthetic fixtures are for isolated diagnostics.
-
-## Latest verified repository baseline
-
-- Default branch: main.
-- Initial commit: 5676b74304bf49a13236a644aa004ce2be68319e.
-- Initial repository contained the GPL-3.0 license file.
-- No implementation or playback tests have been run yet.
+## Imported source provenance
+- Source repository: Rionraymond/BDS-API-Engine
+- Source ref: feature/bds16-osr128
+- Source commit: b3c881d352eaa7eea394000a794a8ee83a52c6ee
