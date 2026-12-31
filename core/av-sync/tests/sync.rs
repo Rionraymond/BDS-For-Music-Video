@@ -35,3 +35,10 @@ fn pause_and_resume_preserve_media_position() {
     let resumed = paused.resume(10_000_000_000);
     assert_eq!(resumed.now_ns(10_250_000_000), 5_750_000_000);
 }
+
+#[test]
+fn scheduler_respects_twenty_millisecond_late_tolerance() {
+    let scheduler = VideoScheduler::new(SchedulerConfig::default());
+    assert_eq!(scheduler.action(80_000_000, 100_000_000), FrameAction::Present);
+    assert_eq!(scheduler.action(79_000_000, 100_000_000), FrameAction::DropLate);
+}

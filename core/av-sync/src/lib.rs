@@ -52,7 +52,7 @@ pub struct SchedulerConfig {
 
 impl Default for SchedulerConfig {
     fn default() -> Self {
-        Self { late_tolerance_ns: 40_000_000, early_tolerance_ns: 2_000_000 }
+        Self { late_tolerance_ns: 20_000_000, early_tolerance_ns: 2_000_000 }
     }
 }
 
