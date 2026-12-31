@@ -11,6 +11,7 @@ export default defineConfig({
         studio: fileURLToPath(new URL("./index.html", import.meta.url)),
         player: fileURLToPath(new URL("./player.html", import.meta.url)),
         converter: fileURLToPath(new URL("./converter.html", import.meta.url)),
+        video: fileURLToPath(new URL("./video.html", import.meta.url)),
       },
     },
   },

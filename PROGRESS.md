@@ -11,11 +11,13 @@
 - [x] Import browser BDS encoder/decoder/playback modules and their existing test files.
 - [x] Add Cargo workspace entries for BDS audio and VBDS synchronization core.
 - [x] Add initial deterministic timestamp and video scheduling primitives with unit tests.
+- [x] Add MP4 browser playback workbench and frame callback diagnostics.
+- [x] Add Rust and web CI workflow.
 - [ ] Run full Rust and browser test suites in this repository.
-- [ ] Verify the copied web module import graph and build scripts.
+- [ ] Verify copied web module import graph and build scripts in CI.
 - [ ] Add an explicit adapter boundary between VBDS and BDS audio.
 
-## Phase 2 — Video pipeline (next)
+## Phase 2 — Video pipeline (in progress)
 - [ ] Select media backend and confirm codec licensing/redistribution.
 - [ ] Implement MP4 demux and inspect source timestamps.
 - [ ] Implement video decoder adapter and bounded frame queue.
