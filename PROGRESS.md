@@ -26,6 +26,14 @@
 - [ ] Implement MP4 muxing with BDS and AAC-LC audio tracks.
 - [ ] Add synchronization, seeking, and long-duration tests.
 
+## Windows desktop packaging (scaffold added; build pending)
+- [x] Add Tauri 2 desktop shell around the existing multi-page BDS web app.
+- [x] Configure Windows NSIS installer output (.exe).
+- [x] Add GitHub Actions workflow to build and upload the Windows installer artifact.
+- [x] Keep the Tauri shell separate from the audio/synchronization Cargo workspace.
+- [ ] Confirm Windows CI build succeeds and download/test the generated installer.
+- [ ] Verify BDS audio playback and MP4/VBDS workflows inside the packaged desktop app.
+
 ## Qualification policy
 Copied tests are regression tests, not proof of passing tests in this repository.
 BDS16 remains experimental until real-music and actual playback qualification
