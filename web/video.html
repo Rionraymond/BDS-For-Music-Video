@@ -12,9 +12,10 @@
     a{color:#a5b4fc;text-decoration:none}h1{font-size:clamp(24px,4vw,38px);margin:8px 0}
     .panel{background:#15171d;border:1px solid #292d37;border-radius:16px;padding:18px;margin:16px 0}
     video{display:block;width:100%;max-height:68vh;background:#000;border-radius:10px}
-    input,button{font:inherit}input{max-width:100%}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+    input,button{font:inherit}input{max-width:100%}button{margin-top:12px;padding:9px 14px;border:1px solid #454b59;border-radius:9px;background:#252a35;color:#f4f4f5;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+    .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
     .metric{background:#20232b;border-radius:10px;padding:12px}.metric small{display:block;color:#a1a1aa}
-    #status{color:#cbd5e1;min-height:1.5em}
+    #status,#frame-scan{color:#cbd5e1;min-height:1.5em}
   </style>
 </head>
 <body>
@@ -39,7 +40,12 @@
       <div class="metric"><small>Playback state</small><strong id="state">Idle</strong></div>
     </div>
   </section>
-  <section class="panel"><h2>MP4 track metadata</h2><div id="track-list">Load an MP4 to inspect its tracks.</div></section>
+  <section class="panel">
+    <h2>MP4 track metadata</h2>
+    <div id="track-list">Load an MP4 to inspect its tracks.</div>
+    <button id="scan-frames" type="button" disabled>Scan first 5 seconds of frame timestamps</button>
+    <p id="frame-scan" role="status">Load an MP4 to enable timestamp scanning.</p>
+  </section>
 </main>
 <script type="module" src="./src/video-player.js"></script>
 </body>
