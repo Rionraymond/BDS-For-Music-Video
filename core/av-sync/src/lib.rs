@@ -77,6 +77,62 @@ impl VideoScheduler {
     }
 }
 
+/// A decoded video frame and its canonical presentation timestamp.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedFrame<T> {
+    pub pts_ns: i64,
+    pub duration_ns: Option<i64>,
+    pub payload: T,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueuePoll<T> {
+    Empty,
+    Wait { until_ns: i64 },
+    Dropped(QueuedFrame<T>),
+    Ready(QueuedFrame<T>),
+}
+
+/// Small, bounded presentation queue. Frames are sorted by PTS because decoder
+/// output can arrive in decode order (not presentation order), especially with
+/// reordered pictures. A full queue applies backpressure rather than silently
+/// discarding an arbitrary frame.
+pub struct FrameQueue<T> {
+    capacity: usize,
+    frames: Vec<QueuedFrame<T>>,
+}
+
+impl<T> FrameQueue<T> {
+    pub fn new(capacity: usize) -> Option<Self> {
+        if capacity == 0 { return None; }
+        Some(Self { capacity, frames: Vec::with_capacity(capacity) })
+    }
+
+    pub fn len(&self) -> usize { self.frames.len() }
+    pub fn is_empty(&self) -> bool { self.frames.is_empty() }
+    pub fn capacity(&self) -> usize { self.capacity }
+
+    /// Inserts by presentation timestamp. Returns the original frame if full.
+    pub fn push(&mut self, frame: QueuedFrame<T>) -> Result<(), QueuedFrame<T>> {
+        if self.frames.len() >= self.capacity { return Err(frame); }
+        let index = self.frames.partition_point(|queued| queued.pts_ns <= frame.pts_ns);
+        self.frames.insert(index, frame);
+        Ok(())
+    }
+
+    /// Polls the earliest PTS against the audio-master clock.
+    pub fn poll(&mut self, master_clock_ns: i64, scheduler: &VideoScheduler) -> QueuePoll<T> {
+        let Some(next) = self.frames.first() else { return QueuePoll::Empty; };
+        match scheduler.action(next.pts_ns, master_clock_ns) {
+            FrameAction::Wait { until_ns } => QueuePoll::Wait { until_ns },
+            FrameAction::Present => QueuePoll::Ready(self.frames.remove(0)),
+            FrameAction::DropLate => QueuePoll::Dropped(self.frames.remove(0)),
+        }
+    }
+
+    pub fn clear(&mut self) { self.frames.clear(); }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockAnchor {
     pub media_time_ns: i64,
