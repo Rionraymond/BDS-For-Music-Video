@@ -104,7 +104,7 @@ impl ClockAnchor {
     }
 
     pub fn resume(self, monotonic_now_ns: i64) -> Self {
-        Self { monotonic_time_ns: monotonic_now_ns, paused: false }
+        Self { media_time_ns: self.media_time_ns, monotonic_time_ns: monotonic_now_ns, paused: false }
     }
 
     pub fn reanchor(media_time_ns: i64, monotonic_time_ns: i64) -> Self {
