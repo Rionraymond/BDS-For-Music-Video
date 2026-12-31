@@ -7,6 +7,8 @@ Mediabunny is selected for the first MP4 metadata/demux/mux integration prototyp
 References:
 - https://mediabunny.dev/guide/introduction
 - https://mediabunny.dev/guide/reading-media-files
+- https://mediabunny.dev/guide/packets-and-samples
+- https://mediabunny.dev/guide/media-sinks
 - https://mediabunny.dev/guide/writing-media-files
 - https://mediabunny.dev/guide/supported-formats-and-codecs
 
@@ -26,4 +28,4 @@ WebCodecs codec support is browser/device-dependent. Probe actual encode/decode 
 
 ## Current implementation
 
-The MP4 workbench uses Mediabunny to inspect file-level metadata and standard audio/video track metadata. Native HTML video playback remains the initial preview path. Full packet demux, custom BDS MP4 extension, muxing, and VBDS playback are not yet implemented.
+The MP4 workbench uses Mediabunny for file-level and track metadata inspection and can now decode a bounded five-second sample window to report actual frame PTS cadence. The HTML video element remains the playback preview path. This is an initial decoder/timestamp diagnostic, not yet the production demux-to-queue adapter. Custom BDS MP4 extension, muxing, and VBDS playback are not yet implemented.
