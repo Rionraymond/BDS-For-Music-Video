@@ -1,0 +1,250 @@
+//! Bounded-memory PCM WAV → BDS1 conversion for the native desktop app.
+//!
+//! The converter accepts stereo integer PCM (16/24/32-bit) and IEEE float32 WAV.
+//! It writes to a temporary file, streams fixed-size PCM blocks through the
+//! existing BDS streaming encoder, patches the final BDS1 header, then renames
+//! the completed output into place. FLAC and non-stereo sources are not accepted.
+
+use bds_core::encoder::BdsStreamEncoder;
+use bds_core::Profile;
+use hound::{SampleFormat, WavReader, WavSpec};
+use serde_json::json;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+
+const BLOCK_FRAMES: usize = 4096;
+
+#[derive(Debug, Clone)]
+pub struct ConversionReport {
+    pub output_path: PathBuf,
+    pub sample_rate: u32,
+    pub source_bit_depth: u16,
+    pub output_bit_depth: u8,
+    pub frame_count: u64,
+    pub profile: Profile,
+    pub output_bytes: u64,
+}
+
+fn write_pcm_block(
+    encoder: &mut BdsStreamEncoder,
+    output: &mut File,
+    left: &[f64],
+    right: &[f64],
+) -> Result<(), String> {
+    let payload = encoder.process(left, right)
+        .map_err(|error| format!("BDS encoder failed: {error}"))?;
+    output.write_all(&payload)
+        .map_err(|error| format!("Cannot write BDS payload: {error}"))
+}
+
+fn convert_integer_samples(
+    reader: &mut WavReader<File>,
+    encoder: &mut BdsStreamEncoder,
+    output: &mut File,
+    bits: u16,
+    expected_frames: u64,
+) -> Result<(), String> {
+    let divisor = 2.0_f64.powi(bits as i32 - 1);
+    let mut samples = reader.samples::<i32>();
+    let mut left = Vec::with_capacity(BLOCK_FRAMES);
+    let mut right = Vec::with_capacity(BLOCK_FRAMES);
+    let mut frames = 0u64;
+
+    loop {
+        left.clear();
+        right.clear();
+        for _ in 0..BLOCK_FRAMES {
+            let Some(l) = samples.next() else { break };
+            let l = l.map_err(|error| format!("Invalid WAV left sample: {error}"))?;
+            let r = samples.next()
+                .ok_or_else(|| "WAV ended between left and right channel samples".to_owned())?
+                .map_err(|error| format!("Invalid WAV right sample: {error}"))?;
+            left.push(l as f64 / divisor);
+            right.push(r as f64 / divisor);
+        }
+        if left.is_empty() { break; }
+        frames += left.len() as u64;
+        write_pcm_block(encoder, output, &left, &right)?;
+    }
+    if frames != expected_frames {
+        return Err(format!("WAV frame count changed while reading: expected {expected_frames}, got {frames}"));
+    }
+    Ok(())
+}
+
+fn convert_float_samples(
+    reader: &mut WavReader<File>,
+    encoder: &mut BdsStreamEncoder,
+    output: &mut File,
+    expected_frames: u64,
+) -> Result<(), String> {
+    let mut samples = reader.samples::<f32>();
+    let mut left = Vec::with_capacity(BLOCK_FRAMES);
+    let mut right = Vec::with_capacity(BLOCK_FRAMES);
+    let mut frames = 0u64;
+
+    loop {
+        left.clear();
+        right.clear();
+        for _ in 0..BLOCK_FRAMES {
+            let Some(l) = samples.next() else { break };
+            let l = l.map_err(|error| format!("Invalid WAV left sample: {error}"))?;
+            let r = samples.next()
+                .ok_or_else(|| "WAV ended between left and right channel samples".to_owned())?
+                .map_err(|error| format!("Invalid WAV right sample: {error}"))?;
+            if !l.is_finite() || !r.is_finite() || !(-1.0..=1.0).contains(&l) || !(-1.0..=1.0).contains(&r) {
+                return Err("WAV float samples must be finite and within [-1.0, 1.0]; no clipping is applied".to_owned());
+            }
+            left.push(l as f64);
+            right.push(r as f64);
+        }
+        if left.is_empty() { break; }
+        frames += left.len() as u64;
+        write_pcm_block(encoder, output, &left, &right)?;
+    }
+    if frames != expected_frames {
+        return Err(format!("WAV frame count changed while reading: expected {expected_frames}, got {frames}"));
+    }
+    Ok(())
+}
+
+fn remove_if_exists(path: &Path) {
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
+}
+
+pub fn convert_wav_to_bds(
+    input_path: &Path,
+    output_path: &Path,
+    profile: Profile,
+    output_bit_depth: u8,
+) -> Result<ConversionReport, String> {
+    if !matches!(output_bit_depth, 16 | 24) {
+        return Err("BDS output bit depth must be 16 or 24".to_owned());
+    }
+    if input_path == output_path {
+        return Err("Input and output paths must be different".to_owned());
+    }
+
+    let mut reader = WavReader::open(input_path)
+        .map_err(|error| format!("Cannot open WAV source: {error}"))?;
+    let spec: WavSpec = reader.spec();
+    if spec.channels != 2 {
+        return Err(format!("Only stereo WAV is supported in this converter; source has {} channels", spec.channels));
+    }
+    if !matches!(spec.sample_format, SampleFormat::Int | SampleFormat::Float) {
+        return Err("Unsupported WAV sample format".to_owned());
+    }
+    match spec.sample_format {
+        SampleFormat::Int if !matches!(spec.bits_per_sample, 16 | 24 | 32) =>
+            return Err(format!("Integer WAV bit depth {} is unsupported; use 16, 24 or 32-bit PCM", spec.bits_per_sample)),
+        SampleFormat::Float if spec.bits_per_sample != 32 =>
+            return Err(format!("Float WAV bit depth {} is unsupported; use 32-bit float", spec.bits_per_sample)),
+        _ => {}
+    }
+
+    let frame_count = reader.duration() as u64;
+    if frame_count == 0 {
+        return Err("WAV source contains no audio frames".to_owned());
+    }
+    if output_path.exists() && output_path.is_dir() {
+        return Err("Output path points to a directory".to_owned());
+    }
+    if let (Ok(input), Ok(output)) = (input_path.canonicalize(), output_path.canonicalize()) {
+        if input == output { return Err("Input and output resolve to the same file".to_owned()); }
+    }
+
+    let file_name = input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.wav");
+    let metadata = json!({
+        "source": {
+            "container": "WAV",
+            "file_name": file_name,
+            "sample_rate_hz": spec.sample_rate,
+            "channels": spec.channels,
+            "bit_depth": spec.bits_per_sample,
+            "sample_format": match spec.sample_format { SampleFormat::Int => "integer_pcm", SampleFormat::Float => "ieee_float" }
+        },
+        "conversion": {
+            "application": "BDS Studio",
+            "pipeline": "streaming_wav_pcm_to_bds1",
+            "block_frames": BLOCK_FRAMES
+        }
+    });
+    let mut encoder = BdsStreamEncoder::new(
+        profile, spec.sample_rate, output_bit_depth, frame_count, metadata,
+    ).map_err(|error| format!("Cannot initialize BDS encoder: {error}"))?;
+
+    let mut temporary_path = output_path.to_path_buf();
+    let extension = output_path.extension().and_then(|value| value.to_str()).unwrap_or("bds");
+    temporary_path.set_extension(format!("{extension}.partial"));
+    remove_if_exists(&temporary_path);
+    let mut output = OpenOptions::new().write(true).read(true).create_new(true)
+        .open(&temporary_path)
+        .map_err(|error| format!("Cannot create temporary BDS output: {error}"))?;
+
+    let result = (|| -> Result<(), String> {
+        let prefix = encoder.prefix();
+        let metadata_length = prefix.len().checked_sub(bds_core::HEADER_SIZE)
+            .ok_or_else(|| "BDS encoder returned an invalid prefix".to_owned())?;
+        output.write_all(&prefix)
+            .map_err(|error| format!("Cannot write BDS prefix: {error}"))?;
+
+        match spec.sample_format {
+            SampleFormat::Int => convert_integer_samples(&mut reader, &mut encoder, &mut output, spec.bits_per_sample, frame_count)?,
+            SampleFormat::Float => convert_float_samples(&mut reader, &mut encoder, &mut output, frame_count)?,
+        }
+
+        let drained = encoder.flush_dsp()
+            .map_err(|error| format!("Cannot flush BDS DSP: {error}"))?;
+        output.write_all(&drained)
+            .map_err(|error| format!("Cannot write BDS DSP tail: {error}"))?;
+
+        let final_parts = encoder.finalize()
+            .map_err(|error| format!("Cannot finalize BDS container: {error}"))?;
+        let tail_start = bds_core::HEADER_SIZE.checked_add(metadata_length)
+            .ok_or_else(|| "BDS metadata offset overflow".to_owned())?;
+        let header = final_parts.get(..bds_core::HEADER_SIZE)
+            .ok_or_else(|| "BDS encoder returned a truncated final header".to_owned())?;
+        let tail = final_parts.get(tail_start..)
+            .ok_or_else(|| "BDS encoder returned a truncated final tail".to_owned())?;
+
+        output.seek(SeekFrom::End(0))
+            .and_then(|_| output.write_all(tail))
+            .and_then(|_| output.seek(SeekFrom::Start(0)))
+            .and_then(|_| output.write_all(header))
+            .and_then(|_| output.flush())
+            .map_err(|error| format!("Cannot finalize BDS output file: {error}"))?;
+        Ok(())
+    })();
+
+    if let Err(error) = result {
+        drop(output);
+        remove_if_exists(&temporary_path);
+        return Err(error);
+    }
+    drop(output);
+
+    if output_path.exists() {
+        fs::remove_file(output_path)
+            .map_err(|error| format!("Cannot replace existing output file: {error}"))?;
+    }
+    fs::rename(&temporary_path, output_path)
+        .map_err(|error| {
+            remove_if_exists(&temporary_path);
+            format!("Cannot move completed BDS file into place: {error}")
+        })?;
+    let output_bytes = fs::metadata(output_path).map(|metadata| metadata.len())
+        .map_err(|error| format!("Cannot inspect completed BDS file: {error}"))?;
+
+    Ok(ConversionReport {
+        output_path: output_path.to_path_buf(),
+        sample_rate: spec.sample_rate,
+        source_bit_depth: spec.bits_per_sample,
+        output_bit_depth,
+        frame_count,
+        profile,
+        output_bytes,
+    })
+}
