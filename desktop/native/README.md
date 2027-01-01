@@ -19,7 +19,7 @@ The workspaces share one application shell and common services, while their code
 ## Native audio-device discovery and playback
 - The Settings and Player output-policy sections enumerate output devices through CPAL. The default output device is marked, and reported channel count, sample-rate range and sample format are displayed.
 - Device enumeration is refreshed on application startup and can be refreshed manually.
-- Playback opens the default device in shared mode, selects a supported F32/I16/U16 output format at the exact BDS source rate, and uses a background streaming decoder with a bounded PCM queue and approximately 250 ms pre-buffer.
+- Playback opens the default device in shared mode, selects a supported F32/I16/U16 output format at the exact BDS source rate, and uses a background streaming decoder with a bounded 10-second PCM queue and approximately 250 ms startup pre-buffer.
 - Play, Pause/Resume, Stop, software gain and mute are connected. The callback currently uses a mutex-protected queue.
 - There is no device selector, resampler, seek, queue/playlist, gapless playback, WASAPI exclusive mode, hardware-volume control or captured-output verification. Playback has not yet been qualified on physical Windows devices.
 
@@ -49,7 +49,7 @@ cargo build --release -p bds-video-native
 
 ## Native BDS audio playback — first shared-mode implementation
 - The BDS Player has Play, Pause/Resume and Stop controls for a selected `.bds` file.
-- Playback uses the BDS streaming decoder on a background producer thread and a bounded PCM queue; the output callback consumes queued stereo frames. A roughly 250 ms pre-buffer is used before starting the device stream.
+- Playback uses the BDS streaming decoder on a background producer thread and a bounded 10-second PCM queue; the output callback consumes queued stereo frames. A roughly 250 ms pre-buffer is used before starting the device stream.
 - CPAL opens the default output device in shared mode and selects a supported F32, I16 or U16 format with at least two channels at the exact source sample rate. Unsupported rates/formats fail explicitly instead of silently resampling.
 - Software gain and mute are applied in the output callback. This changes samples and is compatibility playback, not bit-perfect output.
 - Tests cover bounded queue policy, gain application, and pause-without-consuming-queued-frames. CI compilation does not establish physical speaker output or long-duration stability.
