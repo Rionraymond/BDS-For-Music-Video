@@ -468,6 +468,10 @@ impl BdsStudioApp {
 impl eframe::App for BdsStudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.initialize_font(ctx);
+        if !self.audio_devices_initialized {
+            self.refresh_output_devices();
+            self.audio_devices_initialized = true;
+        }
         egui::TopBottomPanel::top("studio_header").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("BDS Studio");
