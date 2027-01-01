@@ -62,6 +62,19 @@
         <p id="buffer-status" class="buffer-status">Realtime decoder · stereo buffer · AudioWorklet output</p>
       </section>
 
+      <section class="lyrics-panel" aria-label="Lyrics">
+        <div class="queue-heading">
+          <div><p class="eyebrow">NOW PLAYING</p><h2>Lyrics</h2></div>
+          <div class="lyrics-modes" role="group" aria-label="Lyrics display mode">
+            <button class="text-button active" type="button" data-lyrics-mode="plain">Plain</button>
+            <button class="text-button" type="button" data-lyrics-mode="synced">Timed</button>
+            <button class="text-button" type="button" data-lyrics-mode="word">Word-by-word</button>
+          </div>
+        </div>
+        <div id="lyrics-content" class="lyrics-content" aria-live="polite">
+          <p class="lyrics-empty">Lyrics embedded in the BDS metadata will appear here.</p>
+        </div>
+      </section>
       <section class="queue-panel" aria-label="Music queue">
         <div class="queue-heading">
           <div><p class="eyebrow">YOUR LIBRARY</p><h2>Play queue</h2></div>
