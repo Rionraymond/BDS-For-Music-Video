@@ -97,3 +97,16 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - BDS Video Windows Portable passed, including EXE and ZIP artifact upload.
 - Web CI passed. The only failure was the Rust workspace job: CPAL's Linux backend compiled `alsa-sys`, but the Ubuntu runner lacked the ALSA development package (`alsa.pc` / `libasound2-dev`). This was a CI host dependency failure, not a Rust source-code error.
 - Updated `.github/workflows/ci.yml` to install `pkg-config` and `libasound2-dev` before Rust workspace tests. The fix triggers a fresh CI run; its result must be verified before marking the checkpoint green.
+
+
+## 2027-01-01 — First native BDS audio output milestone
+
+- Added `desktop/native/src/audio_playback.rs`: opens a BDS file with `BdsStreamDecoder`, selects the default CPAL shared-mode output device, and requires an F32 output format at the exact source sample rate.
+- Added a background decoder producer and a bounded three-second stereo PCM queue feeding the audio callback; this avoids decoding the complete track into RAM before playback.
+- Connected Play, Pause/Resume and Stop controls to the native BDS Player.
+- Added software gain/mute to the output callback. Hardware-volume mode resets software gain to unity; no hardware volume API is claimed.
+- Added explicit errors when no matching F32 device format exists. The current backend does not silently resample or change sample rate.
+- Corrected UI wording so the CPAL shared-mode F32 path is not described as bit-perfect. The separate source-preservation policy remains a preview only.
+- CI dependency repair: Ubuntu Rust jobs now install `pkg-config` and `libasound2-dev` for CPAL's ALSA build dependency. The Rust job on run `53144578605` passed after this change; web and Windows reruns were still running at the time of the next checkpoint.
+- Current limitations: no seek, queue/playlist, gapless playback, resampling, alternate output sample-format conversion, output-device selection, WASAPI exclusive mode, DAC hardware-volume detection, or captured-output verification. Physical Windows audio playback and long-duration stress testing remain required.
+- CI for the new native playback code is pending final verification. A passing build will establish compile/test status only, not successful sound output on the user's device.
