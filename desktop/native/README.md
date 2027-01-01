@@ -1,14 +1,23 @@
-# BDS Video Native
+# BDS Studio — Native Desktop
 
-This crate is the first native Rust/egui desktop shell. It is deliberately separate from the previous Tauri/WebView prototype.
+BDS Studio is the unified native desktop application for the BDS ecosystem. The goal is one Windows application containing three integrated workspaces:
 
-## Current scope
-- Native egui window and native rendering.
-- Initial bit-perfect policy gate: matching source/output sample rate and channel layout, unity gain, DSP disabled, and sample conversion disabled.
-- Unit tests for the policy gate.
+- **BDS Converter** — source inspection, BDS profile selection, encoding and integrity verification.
+- **BDS Player** — BDS and supported audio playback, library, queue, metadata and artwork.
+- **BDS Video** — video container handling, playback, and synchronized audio/video.
 
-## Important limitation
-This is **not yet a bit-perfect playback implementation**. The BDS decoder, integer PCM transport, Windows WASAPI exclusive-mode output, media demux/decode, and captured-output verification still need integration. The UI must not claim bit-perfect output until those layers are connected and tested.
+The workspaces share one application shell and common services, while their codec and playback engines remain modular and independently testable. Users should not need to download three separate applications.
+
+## Current native scope
+- Native Rust/egui desktop shell.
+- Unified navigation for Overview, BDS Converter, BDS Player, BDS Video and Settings.
+- Initial audio-output policy preview:
+  - Verified hardware volume path: preserve source sample rate and sample values for bit-perfect output.
+  - Software volume path: compatibility mode, digital attenuation and DAC-maximum-rate output policy; explicitly not bit-perfect.
+- Unit tests for the output policy.
+
+## Important limitations
+The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Native file selection, conversion jobs, BDS decode-to-device playback, Windows WASAPI backend, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
 
 ## Build
 ```powershell
@@ -17,8 +26,7 @@ cargo run -p bds-video-native
 cargo build --release -p bds-video-native
 ```
 
-## Volume behavior
-- Bit-perfect mode locks digital gain at 0 dB because any digital attenuation or mute changes sample values.
-- Compatibility mode exposes software volume from -60 dB to 0 dB plus mute. This is intentionally not labelled bit-perfect.
-- A future Windows device backend may expose a genuine DAC/driver hardware-volume control where supported; it must be verified as hardware/device volume and must not silently fall back to digital gain while claiming bit-perfect.
-- The current UI is a policy/UI foundation only; the slider is not connected to a playback stream until the native audio backend is integrated.
+## Product direction
+- First distribution: one portable Windows package containing the complete BDS Studio application and required runtime files.
+- Later distribution: one Windows installer.
+- No separate Converter, Player, and Video downloads.
