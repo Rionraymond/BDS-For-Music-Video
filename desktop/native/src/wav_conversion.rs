@@ -12,8 +12,28 @@ use serde_json::json;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 
 const BLOCK_FRAMES: usize = 4096;
+
+/// Shared conversion state. Cancellation is checked between PCM blocks.
+#[derive(Debug, Default)]
+pub struct ConversionControl {
+    cancelled: AtomicBool,
+    processed_frames: AtomicU64,
+    total_frames: AtomicU64,
+}
+impl ConversionControl {
+    pub fn new() -> Self { Self::default() }
+    pub fn cancel(&self) { self.cancelled.store(true, Ordering::Release); }
+    pub fn progress(&self) -> (u64, u64) {
+        (self.processed_frames.load(Ordering::Acquire), self.total_frames.load(Ordering::Acquire))
+    }
+    fn is_cancelled(&self) -> bool { self.cancelled.load(Ordering::Acquire) }
+    fn set_total(&self, total: u64) { self.total_frames.store(total, Ordering::Release); }
+    fn add_processed(&self, frames: u64) { self.processed_frames.fetch_add(frames, Ordering::AcqRel); }
+}
 
 #[derive(Debug, Clone)]
 pub struct ConversionReport {
@@ -44,6 +64,7 @@ fn convert_integer_samples<R: Read + Seek>(
     output: &mut File,
     bits: u16,
     expected_frames: u64,
+    control: &ConversionControl,
 ) -> Result<(), String> {
     let divisor = 2.0_f64.powi(bits as i32 - 1);
     let mut samples = reader.samples::<i32>();
@@ -52,6 +73,7 @@ fn convert_integer_samples<R: Read + Seek>(
     let mut frames = 0u64;
 
     loop {
+        if control.is_cancelled() { return Err("Conversion cancelled by user".to_owned()); }
         left.clear();
         right.clear();
         for _ in 0..BLOCK_FRAMES {
@@ -65,6 +87,7 @@ fn convert_integer_samples<R: Read + Seek>(
         }
         if left.is_empty() { break; }
         frames += left.len() as u64;
+        control.add_processed(left.len() as u64);
         write_pcm_block(encoder, output, &left, &right)?;
     }
     if frames != expected_frames {
@@ -121,6 +144,16 @@ pub fn convert_wav_to_bds(
     profile: Profile,
     output_bit_depth: u8,
 ) -> Result<ConversionReport, String> {
+    convert_wav_to_bds_controlled(input_path, output_path, profile, output_bit_depth, &ConversionControl::new())
+}
+
+pub fn convert_wav_to_bds_controlled(
+    input_path: &Path,
+    output_path: &Path,
+    profile: Profile,
+    output_bit_depth: u8,
+    control: &ConversionControl,
+) -> Result<ConversionReport, String> {
     if !matches!(output_bit_depth, 16 | 24) {
         return Err("BDS output bit depth must be 16 or 24".to_owned());
     }
@@ -146,6 +179,8 @@ pub fn convert_wav_to_bds(
     }
 
     let frame_count = reader.duration() as u64;
+    control.set_total(frame_count);
+    if control.is_cancelled() { return Err("Conversion cancelled by user".to_owned()); }
     if frame_count == 0 {
         return Err("WAV source contains no audio frames".to_owned());
     }
@@ -192,10 +227,11 @@ pub fn convert_wav_to_bds(
             .map_err(|error| format!("Cannot write BDS prefix: {error}"))?;
 
         match spec.sample_format {
-            SampleFormat::Int => convert_integer_samples(&mut reader, &mut encoder, &mut output, spec.bits_per_sample, frame_count)?,
-            SampleFormat::Float => convert_float_samples(&mut reader, &mut encoder, &mut output, frame_count)?,
+            SampleFormat::Int => convert_integer_samples(&mut reader, &mut encoder, &mut output, spec.bits_per_sample, frame_count, control)?,
+            SampleFormat::Float => convert_float_samples(&mut reader, &mut encoder, &mut output, frame_count, control)?,
         }
 
+        if control.is_cancelled() { return Err("Conversion cancelled by user".to_owned()); }
         let drained = encoder.flush_dsp()
             .map_err(|error| format!("Cannot flush BDS DSP: {error}"))?;
         output.write_all(&drained)
