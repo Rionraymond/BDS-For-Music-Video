@@ -21,6 +21,38 @@ pub struct AudioPlayback {
     sample_rate: u32,
 }
 
+fn render_output<T: Copy>(
+    output: &mut [T],
+    channels: usize,
+    state: &mut SharedAudio,
+    convert: impl Fn(f32) -> T,
+) {
+    for frame in output.chunks_mut(channels) {
+        if state.paused {
+            frame.fill(convert(0.0));
+            continue;
+        }
+        let sample = state.queue.pop_front().unwrap_or([0.0, 0.0]);
+        let left = sample[0] * state.gain;
+        let right = sample[1] * state.gain;
+        if channels == 1 {
+            frame[0] = convert((left + right) * 0.5);
+        } else {
+            frame[0] = convert(left);
+            frame[1] = convert(right);
+            for channel in frame.iter_mut().skip(2) {
+                *channel = convert(0.0);
+            }
+        }
+    }
+}
+
+fn set_stream_error(shared: &Arc<Mutex<SharedAudio>>, error: cpal::StreamError) {
+    if let Ok(mut state) = shared.lock() {
+        state.error = Some(format!("Audio output stream error: {error}"));
+    }
+}
+
 impl AudioPlayback {
     pub fn start(path: &Path) -> Result<Self, String> {
         let decoder = bds_core::decoder::BdsStreamDecoder::new(
@@ -35,15 +67,22 @@ impl AudioPlayback {
 
         let supported = device.supported_output_configs()
             .map_err(|e| format!("Cannot query output formats: {e}"))?
-            .find(|range| {
+            .filter(|range| {
                 range.channels() >= 2
-                    && range.sample_format() == cpal::SampleFormat::F32
+                    && matches!(range.sample_format(), cpal::SampleFormat::F32 | cpal::SampleFormat::I16 | cpal::SampleFormat::U16)
                     && range.min_sample_rate().0 <= sample_rate
                     && range.max_sample_rate().0 >= sample_rate
             })
+            .max_by_key(|range| match range.sample_format() {
+                cpal::SampleFormat::F32 => 3,
+                cpal::SampleFormat::I16 => 2,
+                cpal::SampleFormat::U16 => 1,
+                _ => 0,
+            })
             .ok_or_else(|| format!(
-                "The default output device ({device_name}) has no stereo-compatible F32 format at {sample_rate} Hz. Resampling and alternate-format conversion are not implemented yet."
+                "The default output device ({device_name}) has no supported F32/I16/U16 format at {sample_rate} Hz. Resampling is not implemented yet."
             ))?;
+        let sample_format = supported.sample_format();
         let supported = supported.with_sample_rate(cpal::SampleRate(sample_rate));
         let config = supported.config();
         let channels = config.channels as usize;
@@ -56,43 +95,56 @@ impl AudioPlayback {
             finished: false,
             error: None,
         }));
-        let callback_state = Arc::clone(&shared);
-        let stream = device.build_output_stream(
-            &config,
-            move |output: &mut [f32], _| {
-                let Ok(mut state) = callback_state.lock() else {
-                    output.fill(0.0);
-                    return;
-                };
-                for frame in output.chunks_mut(channels) {
-                    if state.paused {
-                        frame.fill(0.0);
-                        continue;
-                    }
-                    let sample = state.queue.pop_front().unwrap_or([0.0, 0.0]);
-                    let left = sample[0] * state.gain;
-                    let right = sample[1] * state.gain;
-                    if channels == 1 {
-                        frame[0] = (left + right) * 0.5;
-                    } else {
-                        frame[0] = left;
-                        frame[1] = right;
-                        for channel in frame.iter_mut().skip(2) {
-                            *channel = 0.0;
-                        }
-                    }
-                }
-            },
-            {
+
+        let stream = match sample_format {
+            cpal::SampleFormat::F32 => {
+                let callback_state = Arc::clone(&shared);
                 let error_state = Arc::clone(&shared);
-                move |error| {
-                    if let Ok(mut state) = error_state.lock() {
-                        state.error = Some(format!("Audio output stream error: {error}"));
-                    }
-                }
-            },
-            None,
-        ).map_err(|e| format!("Could not create audio output stream: {e}"))?;
+                device.build_output_stream(
+                    &config,
+                    move |output: &mut [f32], _| {
+                        if let Ok(mut state) = callback_state.lock() {
+                            render_output(output, channels, &mut state, |value| value);
+                        } else { output.fill(0.0); }
+                    },
+                    move |error| set_stream_error(&error_state, error),
+                    None,
+                )
+            }
+            cpal::SampleFormat::I16 => {
+                let callback_state = Arc::clone(&shared);
+                let error_state = Arc::clone(&shared);
+                device.build_output_stream(
+                    &config,
+                    move |output: &mut [i16], _| {
+                        if let Ok(mut state) = callback_state.lock() {
+                            render_output(output, channels, &mut state, |value| {
+                                (value.clamp(-1.0, 1.0) * i16::MAX as f32) as i16
+                            });
+                        } else { output.fill(0); }
+                    },
+                    move |error| set_stream_error(&error_state, error),
+                    None,
+                )
+            }
+            cpal::SampleFormat::U16 => {
+                let callback_state = Arc::clone(&shared);
+                let error_state = Arc::clone(&shared);
+                device.build_output_stream(
+                    &config,
+                    move |output: &mut [u16], _| {
+                        if let Ok(mut state) = callback_state.lock() {
+                            render_output(output, channels, &mut state, |value| {
+                                ((value.clamp(-1.0, 1.0) * 0.5 + 0.5) * u16::MAX as f32) as u16
+                            });
+                        } else { output.fill(u16::MAX / 2); }
+                    },
+                    move |error| set_stream_error(&error_state, error),
+                    None,
+                )
+            }
+            other => return Err(format!("Unsupported output sample format: {other:?}")),
+        }.map_err(|e| format!("Could not create audio output stream: {e}"))?;
 
         stream.play().map_err(|e| format!("Could not start audio output: {e}"))?;
 
