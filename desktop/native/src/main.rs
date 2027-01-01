@@ -42,6 +42,8 @@ struct BdsVideoApp {
     mode: OutputMode,
     policy: BitPerfectPolicy,
     selected_file: String,
+    volume_db: f32,
+    muted: bool,
 }
 
 impl Default for BdsVideoApp {
@@ -59,6 +61,8 @@ impl Default for BdsVideoApp {
                 sample_conversion_disabled: true,
             },
             selected_file: "No media selected".to_owned(),
+            volume_db: 0.0,
+            muted: false,
         }
     }
 }
@@ -87,6 +91,24 @@ impl eframe::App for BdsVideoApp {
             ui.checkbox(&mut self.policy.dsp_disabled, "Disable DSP processing");
             ui.checkbox(&mut self.policy.gain_unity, "Unity gain (0 dB)");
             ui.checkbox(&mut self.policy.sample_conversion_disabled, "Disable sample conversion");
+
+            ui.separator();
+            ui.heading("Volume control");
+            if self.mode == OutputMode::BitPerfect {
+                ui.add_enabled(false, egui::Slider::new(&mut self.volume_db, -60.0..=0.0).text("Digital volume (dB)"));
+                ui.label("Locked at 0 dB in bit-perfect mode. Digital attenuation changes the PCM samples.");
+                ui.label("If the DAC/driver exposes a genuine hardware volume control, a future device backend can use it without changing the audio samples.");
+            } else {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Slider::new(&mut self.volume_db, -60.0..=0.0).text("Volume (dB)"));
+                    if ui.button(if self.muted { "Unmute" } else { "Mute" }).clicked() {
+                        self.muted = !self.muted;
+                    }
+                });
+                let linear = if self.muted { 0.0 } else { 10.0_f32.powf(self.volume_db / 20.0) };
+                ui.label(format!("Digital attenuation: {:.1} dB · linear gain {:.4}", if self.muted { f32::NEG_INFINITY } else { self.volume_db }, linear));
+                ui.label("This software volume is convenient for DACs without hardware controls, but this mode is not bit-perfect.");
+            }
             ui.horizontal(|ui| {
                 ui.label("Source rate:");
                 ui.add(egui::DragValue::new(&mut self.policy.source_rate_hz).range(8_000..=768_000).suffix(" Hz"));
