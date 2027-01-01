@@ -50,5 +50,5 @@ cargo build --release -p bds-video-native
 - Playback uses the BDS streaming decoder on a background producer thread and a bounded three-second PCM queue; the audio callback consumes queued stereo frames.
 - CPAL opens the default output device in shared mode. The current first backend accepts a reported F32 output format with at least two channels at the exact source sample rate. Unsupported rates/formats fail with an explicit message instead of silently resampling.
 - Software gain and mute are applied in the output callback. This necessarily changes samples and is compatibility playback, not bit-perfect output.
-- Limitations: no resampler, device selector, alternate sample-format conversion, seek, playlist/queue, gapless playback, WASAPI exclusive mode, or hardware-volume control yet. The callback currently uses a mutex-protected queue and requires real-device stress/latency testing before production qualification.
+- Limitations: no resampler, device selector, seek, playlist/queue, gapless playback, WASAPI exclusive mode, or hardware-volume control yet. The callback currently uses a mutex-protected queue and requires real-device stress/latency testing before production qualification.
 - A successful Windows CI build only proves compilation. Speaker output and long-duration playback must still be tested on physical Windows hardware.
