@@ -175,3 +175,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Corrected BDS source metadata so FLAC conversions identify the actual two-stage bounded FLAC-decode/PCM-encode pipeline instead of being mislabeled as direct WAV conversion.
 - Current FLAC gate remains open: no committed real FLAC fixture or user music FLAC has yet been converted and decoded end-to-end in this workspace. Picture-block artwork extraction, multichannel FLAC, DSF/DSD, malformed-file regression tests and real-music quality qualification are not claimed complete.
 - Latest portable artifact from run 53154126084: BDS-Studio-Portable, 2,492,514 bytes, SHA-256 bdaa4dfa55ab41b1969524aec8aaecd926ec1e4e0103eb26dec00188053f75e3. This is an experimental CI artifact, not a production-qualified release or proof of physical-device playback.
+
+
+## 2027-01-01 — Native Player buffer expansion
+
+- Increased the native BDS Player's bounded decoded-PCM queue from 3 seconds to 10 seconds at the source sample rate.
+- Queue capacity is calculated from the actual sample rate (for example, 480,000 stereo frames at 48 kHz), with saturating arithmetic to avoid integer overflow.
+- Kept the approximately 250 ms startup pre-buffer separate: it controls initial start latency, while the 10-second queue is the maximum decoded audio held ahead during playback.
+- Added unit coverage for 44.1, 48 and 96 kHz queue capacities. CI must pass before this change is considered verified.
