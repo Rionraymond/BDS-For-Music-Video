@@ -2,7 +2,6 @@
 
 use eframe::egui;
 use std::path::PathBuf;
-use std::io::Cursor;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
@@ -434,6 +433,15 @@ impl BdsStudioApp {
         }
     }
 
+    fn module_card(ui: &mut egui::Ui, title: &str, description: &str, status: &str) {
+        ui.group(|ui| {
+            ui.heading(title);
+            ui.label(description);
+            ui.add_space(4.0);
+            ui.weak(status);
+        });
+    }
+
     fn start_playback(&mut self) {
         let Some(path) = self.selected_path.clone() else {
             self.playback_status = Some("Select a BDS file first.".to_owned());
@@ -465,7 +473,7 @@ impl BdsStudioApp {
     fn refresh_playback_status(&mut self) {
         let Some(player) = &self.playback else { return; };
         match player.status() {
-            Ok((_queued, finished, Some(error))) => {
+            Ok((_queued, _finished, Some(error))) => {
                 self.playback_status = Some(error);
                 self.playback = None;
             }
