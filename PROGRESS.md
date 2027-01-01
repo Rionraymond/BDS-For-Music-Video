@@ -145,3 +145,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 
 - Changed the legacy Tauri BDS Video workflow to compile-check the reference workbench only; it no longer assembles or uploads a separate BDS Video EXE/ZIP.
 - The intended desktop distribution remains one unified BDS Studio portable package. Converter, Player and Video are workspaces inside that application, not separate downloads.
+
+## 2027-01-01 — Native Converter progress and cancellation
+
+- Expanded native WAV converter regression coverage: stereo PCM 24-bit, PCM 32-bit and IEEE float32 are each converted to BDS and fully decoded in tests, checking frame counts, output bit depth, OSR geometry and finite decoded samples.
+- Added shared cooperative conversion control. The encoder checks cancellation between bounded 4,096-frame source blocks and before DSP finalization; cancellation follows the same error-cleanup path as other failures, removing the temporary partial output and preserving any existing destination.
+- Added atomic frame progress reporting to the conversion control so the UI can show processed/total frames without polling the worker through blocking calls.
+- Connected a Cancel conversion action and progress bar in the native Converter workspace. The worker remains off the UI thread.
+- Validation: expanded format-coverage CI passed on commit 04bec0a0c1c2c497af1737b95b117d1b231c6dd3 (native Windows run 53149123518, Rust/web run 53149123466). The cancellation/progress implementation is on aeeeeffe7a2893b19f2ca1847db6c8dcedd9057c; its Windows native, Rust/web and reference-workbench workflows are running. Do not mark this stage complete until those workflows finish.
+- Remaining planned work: native FLAC decoding and tests; richer metadata/artwork preservation; queueing and cancellation race tests; native video demux/decode and A/V synchronization; real-world Windows device playback and media qualification. FLAC and video playback remain unsupported in the native app until those implementations and tests land.
+
