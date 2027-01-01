@@ -253,3 +253,14 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Corrected extended-size atom payload accounting to subtract the full 16-byte header, not the standard 8-byte header.
 - Replaced a weak oversized-`moov` test with a sparse virtual reader so the 32 MiB rejection path is actually exercised without allocating a 32 MiB fixture; added an extended-size `ftyp` regression test.
 - Revalidation for these fixes is pending on commits `d534b8f9` and `57a171bf`.
+
+
+## 2027-01-01 — MP4 sample-table demux foundation
+
+- Added a bounded MP4 sample-table parser for a selected track: codec sample-entry FourCC (stsd), decode timing (stts), chunk-to-sample mapping (stsc), sample sizes (stsz), 32-/64-bit chunk offsets (stco/co64), and optional sync-sample indexes (stss).
+- Builds a sample index with byte offsets, sizes, DTS, durations and sync flags; absent stss means every sample is treated as a sync sample as required by ISO BMFF.
+- Added lazy sample-byte reading through Read + Seek; it does not load the media file or all sample payloads into memory.
+- Added hard limits for table entry counts, total sample count and individual sample reads, plus checks for malformed tables, arithmetic overflow, sample-count mismatches and file-bound violations.
+- Added unit fixtures covering chunk mapping, DTS expansion, sync flags, lazy reads and inconsistent timing/sample-size tables.
+- Scope is sample indexing only. Codec configuration parsing, packet decode, fragmented MP4 (moof/traf), edit-list timestamp offsets, composition-time offsets (ctts), and playback scheduling are not implemented yet.
+- CI validation is pending for the new parser; do not treat the demuxer as release-qualified until Windows and Rust test workflows pass and real MP4 files are exercised.
