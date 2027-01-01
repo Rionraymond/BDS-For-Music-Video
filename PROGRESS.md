@@ -223,3 +223,17 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Relevant commits: `cdc50c82` (image dependency), `0ae62cb4` (artwork/lyrics UI), `afedfcbb` (tests), `82afcf0f` (image dimension safety), `056124b8` and `a5690845` (audio clock and test initialization), `112c8def` (clock conversion test helper), `ee312052` (documentation).
 - Validation status at this checkpoint: Rust/web workflow run 150 on `a94f3bc5` completed successfully. Native Windows run 122 was still building the executable; later runs for `82afcf0f`, `056124b8`, and newer commits were still in progress. Do not mark the latest native implementation fully validated until Windows portable CI completes.
 - No actual user FLAC music file or physical Windows audio device was available for listening qualification. BDS16 real-music quality remains unqualified.
+
+## 2027-01-01 — FLAC cleanup hardening, AV-sync tests and rendered playback clock
+
+- Fixed a temporary-file cleanup bug in native FLAC conversion: if FLAC PICTURE-block parsing fails after the audio has been decoded, the temporary PCM WAV is now removed before the error is returned.
+- Added regression coverage to the AV-sync foundation for time-base conversion and overflow, scheduler wait/present/drop boundaries, PTS reordering, bounded-queue backpressure, and clock pause/resume behavior.
+- Connected the native Player status display to the CPAL rendered-frame clock. The UI now shows the playback position and buffered duration, preserves the paused state in its status text, and schedules periodic repaint while playback is active.
+- Added a playback-position formatting test.
+- CI status at documentation time:
+  - The FLAC cleanup commit's Rust workspace and web jobs passed (run 53163020178); its Windows portable job was still building.
+  - The AV-sync test commit's Rust/web and Windows portable jobs were still running (runs 53163113169 and 53163113217).
+  - The rendered-clock UI commit's Rust/web and Windows portable jobs were still running (runs 53163226281 and 53163226447).
+- The latest previously completed Windows portable build on commit f5a88008 passed (run 53162444156) and produced the experimental BDS-Studio-Portable artifact. The later source changes still require their own Windows workflow to pass.
+- The native Video workspace remains a shell only: native MP4 demux, video decoding, frame presentation, seek and A/V synchronization are not yet integrated. The existing browser MP4 tool provides bounded metadata/timestamp diagnostics, not a finished native video player.
+- No real user FLAC music file or physical Windows audio device has been tested in this environment. BDS16 listening/measurement qualification and bit-perfect output qualification remain open.
