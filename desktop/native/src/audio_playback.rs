@@ -146,8 +146,6 @@ impl AudioPlayback {
             other => return Err(format!("Unsupported output sample format: {other:?}")),
         }.map_err(|e| format!("Could not create audio output stream: {e}"))?;
 
-        stream.play().map_err(|e| format!("Could not start audio output: {e}"))?;
-
         let producer_state = Arc::clone(&shared);
         thread::Builder::new()
             .name("bds-audio-decoder".to_owned())
@@ -189,6 +187,23 @@ impl AudioPlayback {
                 }
             })
             .map_err(|e| format!("Could not start BDS decode worker: {e}"))?;
+
+        // Prime a short buffer before starting the device to avoid an initial
+        // silence/underrun while the decoder worker spins up.
+        let prebuffer_target = (sample_rate as usize / 4).max(1);
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            let (queued, finished, error) = {
+                let state = shared.lock().map_err(|_| "Audio state is unavailable".to_owned())?;
+                (state.queue.len(), state.finished, state.error.clone())
+            };
+            if let Some(error) = error { return Err(error); }
+            if queued >= prebuffer_target || finished || std::time::Instant::now() >= deadline {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        stream.play().map_err(|e| format!("Could not start audio output: {e}"))?;
 
         Ok(Self { stream: Some(stream), shared, sample_rate })
     }
