@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::io::Cursor;
 
 mod audio_devices;
+mod audio_playback;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
@@ -81,6 +82,8 @@ struct BdsStudioApp {
     audio_devices_initialized: bool,
     output_devices: Vec<audio_devices::OutputDeviceInfo>,
     output_device_status: Option<String>,
+    playback: Option<audio_playback::AudioPlayback>,
+    playback_status: Option<String>,
 }
 
 impl Default for BdsStudioApp {
@@ -116,6 +119,8 @@ impl Default for BdsStudioApp {
             audio_devices_initialized: false,
             output_devices: Vec::new(),
             output_device_status: None,
+            playback: None,
+            playback_status: None,
         }
     }
 }
@@ -366,6 +371,44 @@ impl BdsStudioApp {
         });
     }
 
+    fn start_playback(&mut self) {
+        let Some(path) = self.selected_path.clone() else {
+            self.playback_status = Some("Select a BDS file first.".to_owned());
+            return;
+        };
+        self.stop_playback();
+        match audio_playback::AudioPlayback::start(&path) {
+            Ok(player) => {
+                self.playback_status = Some(format!("Playing through the default output at {} Hz · shared mode · PCM F32", player.sample_rate()));
+                self.playback = Some(player);
+            }
+            Err(error) => self.playback_status = Some(error),
+        }
+    }
+
+    fn stop_playback(&mut self) {
+        if let Some(mut player) = self.playback.take() { player.stop(); }
+        self.playback_status = Some("Playback stopped.".to_owned());
+    }
+
+    fn refresh_playback_status(&mut self) {
+        let Some(player) = &self.playback else { return; };
+        match player.status() {
+            Ok((_queued, finished, Some(error))) => {
+                self.playback_status = Some(error);
+                self.playback = None;
+            }
+            Ok((queued, true, None)) if queued == 0 => {
+                self.playback_status = Some("Playback finished.".to_owned());
+                self.playback = None;
+            }
+            Ok((queued, _, _)) => {
+                self.playback_status = Some(format!("Playing · {:.2} s buffered", queued as f64 / player.sample_rate() as f64));
+            }
+            Err(error) => self.playback_status = Some(error),
+        }
+    }
+
     fn refresh_output_devices(&mut self) {
         match audio_devices::enumerate_output_devices() {
             Ok(devices) => {
@@ -468,6 +511,7 @@ impl BdsStudioApp {
 impl eframe::App for BdsStudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.initialize_font(ctx);
+        self.refresh_playback_status();
         if !self.audio_devices_initialized {
             self.refresh_output_devices();
             self.audio_devices_initialized = true;
@@ -529,9 +573,16 @@ impl eframe::App for BdsStudioApp {
                     ui.label(&self.selected_file);
                     if let Some(info) = &self.bds_inspection { ui.colored_label(egui::Color32::LIGHT_GREEN, info); }
                     if let Some(error) = &self.inspection_error { ui.colored_label(egui::Color32::RED, error); }
-                    if self.selected_path.is_some() && ui.button("Decode 1-second PCM preview").clicked() { self.decode_one_second_preview(); }
+                    if self.selected_path.is_some() {
+                        ui.horizontal(|ui| {
+                            if ui.button("Play").clicked() { self.start_playback(); }
+                            if ui.button("Stop").clicked() { self.stop_playback(); }
+                            if ui.button("Decode 1-second PCM preview").clicked() { self.decode_one_second_preview(); }
+                        });
+                    }
+                    if let Some(status) = &self.playback_status { ui.label(status); }
                     if let Some(summary) = &self.decode_preview { ui.colored_label(egui::Color32::LIGHT_GREEN, summary); }
-                    ui.label("PCM decoding is connected for bounded preview. Audio-device playback is still under development.");
+                    ui.label("BDS playback uses the default shared-mode CPAL output stream. Current backend requires an F32 output format at the source sample rate; no resampling or bit-perfect claim.");
                     ui.add_space(12.0);
                     self.output_settings(ui);
                 }
