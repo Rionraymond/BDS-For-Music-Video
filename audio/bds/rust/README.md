@@ -5,7 +5,7 @@ Rust implementation of the established BDS1 v1 .bds container.
 ## On-disk compatibility
 
 - 44-byte little-endian BDS1 v1 header.
-- UTF-8 JSON object metadata, maximum 1 MiB.
+- UTF-8 JSON object metadata, maximum 16 MiB (16,777,216 bytes).
 - Radix-3 payload, five ternary symbols per byte.
 - CRC-32/ISO-HDLC covers the payload only, matching the existing BDS1 v1 implementation.
 - No BDSN magic, 160-byte header, BDCH chunks, or BDIX index.
