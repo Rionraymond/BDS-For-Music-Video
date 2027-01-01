@@ -205,15 +205,15 @@ pub fn convert_wav_to_bds(
             .map_err(|error| format!("Cannot finalize BDS container: {error}"))?;
         let tail_start = bds_core::HEADER_SIZE.checked_add(metadata_length)
             .ok_or_else(|| "BDS metadata offset overflow".to_owned())?;
-        let header = final_parts.get(..bds_core::HEADER_SIZE)
-            .ok_or_else(|| "BDS encoder returned a truncated final header".to_owned())?;
+        let final_prefix = final_parts.get(..tail_start)
+            .ok_or_else(|| "BDS encoder returned a truncated final header/metadata prefix".to_owned())?;
         let tail = final_parts.get(tail_start..)
             .ok_or_else(|| "BDS encoder returned a truncated final tail".to_owned())?;
 
         output.seek(SeekFrom::End(0))
             .and_then(|_| output.write_all(tail))
             .and_then(|_| output.seek(SeekFrom::Start(0)))
-            .and_then(|_| output.write_all(header))
+            .and_then(|_| output.write_all(final_prefix))
             .and_then(|_| output.flush())
             .map_err(|error| format!("Cannot finalize BDS output file: {error}"))?;
         Ok(())
