@@ -16,6 +16,12 @@ The workspaces share one application shell and common services, while their code
   - Software volume path: compatibility mode, digital attenuation and DAC-maximum-rate output policy; explicitly not bit-perfect.
 - Unit tests for the output policy.
 
+## Native audio-device discovery
+- The Settings and Player output-policy sections enumerate Windows audio output devices through CPAL.
+- The default output device is marked, and each device's reported channel count, sample-rate range and sample format are displayed.
+- Device enumeration is refreshed on application startup and can be refreshed manually.
+- This stage does not open a playback stream, change the active device, perform resampling or volume control, or establish WASAPI exclusive-mode / bit-perfect output.
+
 ## Important limitations
 The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Native file selection, conversion jobs, BDS decode-to-device playback, Windows WASAPI backend, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
 
