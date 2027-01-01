@@ -50,3 +50,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The separate legacy Tauri build exposed a working-directory mismatch: Tauri runs its frontend command from the `web` directory, so `npm --prefix web` incorrectly resolved to `web/web/package.json`. Corrected `src-tauri/tauri.conf.json` to use `npm run dev` and `npm run build` from that working directory. Fix commit: `9322a591201bd32d6b6d2f74577857077530654f`. The earlier failed run predates this fix; the corrected rerun still needs confirmation.
 - Next implementation sequence: (1) native audio-device discovery and an explicitly compatibility-mode playback proof, (2) bounded background decoding and queue/transport controls, (3) native PCM-to-BDS conversion with BDS4/BDS8/BDS16/Auto selection, (4) metadata/artwork, (5) Windows WASAPI exclusive-mode path and captured-output verification before any bit-perfect claim, (6) native video demux/decode and audio-master synchronization, (7) integrated long-duration and real-music qualification.
 - CPAL is being evaluated only as a cross-platform shared-mode audio backend; it is not evidence of WASAPI exclusive-mode bit-perfect output. No hardware-volume or bit-perfect capability is inferred from a default output device.
+
+
+## 2027-01-01 — Typography and font import
+- Added a Typography section to Settings with a default-font option and a custom `.ttf` / `.otf` import action.
+- Imported fonts are copied to the user's BDS Studio application-data font directory and the active selection is persisted between launches.
+- The active custom font is applied to the egui proportional and monospace font families, retaining the default font definitions as fallback.
+- Inspected the supplied `zh-cn.ttf`: internal family `SDK_SC_Web`, style `Heavy`, full name `SDK_SC_Web Heavy`, 33,553 mapped glyphs. This is the planned built-in font candidate.
+- Limitation: the custom import path is implemented, but the actual font binary is not yet bundled in the repository/package. It must be committed as an asset before clean installations can select it as a built-in font.
