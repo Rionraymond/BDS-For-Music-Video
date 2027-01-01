@@ -276,3 +276,5 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Latest validation runs are pending. The first Rust run exposed only this invalid fixture; the corrected fixture and UI integration are being re-tested on the latest main commit.
 
 - Follow-up compiler validation found the same Rust borrow-check issue pattern in the file-level extended-atom scan: the atom type was borrowed from the header while reading its 64-bit extended size. The atom FourCC is now copied into a fixed array before the mutable read; validation is pending on commit c999900917e2e2290698cdc64457325b728d8dc8.
+
+- Hardened file-level indexing further: the top-level scan now continues after moov to collect all mdat payload ranges, then verifies every indexed sample is fully contained in an mdat payload. It also rejects stsc chunk references and stss sync indexes outside their respective tables. This prevents a structurally plausible offset from accidentally pointing into metadata or beyond a media-data atom.
