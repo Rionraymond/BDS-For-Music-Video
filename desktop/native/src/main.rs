@@ -464,9 +464,9 @@ impl BdsStudioApp {
         self.audio_device_settings(ui);
         ui.separator();
         ui.heading("Audio output policy");
-        ui.label("Automatic policy: verified hardware volume keeps bit-perfect output; software volume uses the DAC maximum rate in compatibility mode.");
+        ui.label("Output policy preview. The current CPAL shared-mode F32 backend is not bit-perfect; hardware-volume routing and DAC capability are not implemented.");
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.policy.volume_path, VolumePath::Hardware, "Hardware · bit-perfect");
+            ui.selectable_value(&mut self.policy.volume_path, VolumePath::Hardware, "Hardware volume · unverified");
             ui.selectable_value(&mut self.policy.volume_path, VolumePath::Software, "Software · compatibility");
         });
         ui.label("Hardware volume capability detection is not connected yet; the checkbox below is a development preview.");
@@ -474,7 +474,8 @@ impl BdsStudioApp {
 
         self.policy.configure();
         if self.policy.volume_path == VolumePath::Hardware {
-            ui.label("Source-native sample rate, unchanged samples, DSP off and unity digital gain. Volume must be routed to verified device hardware.");
+            if let Some(player) = &self.playback { player.set_gain(1.0); }
+            ui.label("Planned source-native route only. No verified hardware-volume API is connected, and current CPAL playback remains shared-mode F32.");
             ui.add_enabled(false, egui::Slider::new(&mut self.volume_db, -60.0..=0.0).text("Hardware volume (dB)"));
             if !self.hardware_volume_available {
                 ui.colored_label(egui::Color32::YELLOW, "No verified hardware volume yet. Adjustable volume is not available in this path.");
@@ -509,11 +510,11 @@ impl BdsStudioApp {
         self.policy.configure();
         ui.label(format!("Selected output rate: {} Hz", self.policy.output_rate_hz));
         match self.policy.evaluate() {
-            Ok(()) if self.policy.is_bit_perfect() => { ui.colored_label(egui::Color32::LIGHT_GREEN, "Bit-perfect policy checks passed"); }
+            Ok(()) if self.policy.is_bit_perfect() => { ui.colored_label(egui::Color32::LIGHT_GREEN, "Source-preservation preview checks passed · backend unverified"); }
             Ok(()) => { ui.colored_label(egui::Color32::YELLOW, "Compatibility policy checks passed · not bit-perfect"); }
             Err(reason) => { ui.colored_label(egui::Color32::RED, format!("Output unavailable: {reason}")); }
         }
-        ui.weak("Policy preview only. DAC detection, actual resampling, volume routing and playback backend are not connected.");
+        ui.weak("The shared-mode playback backend is connected for a restricted F32 format. DAC detection, resampling, hardware volume, exclusive mode and captured-output bit-perfect verification are not implemented.");
     }
 }
 
@@ -595,7 +596,7 @@ impl eframe::App for BdsStudioApp {
                     }
                     if let Some(status) = &self.playback_status { ui.label(status); }
                     if let Some(summary) = &self.decode_preview { ui.colored_label(egui::Color32::LIGHT_GREEN, summary); }
-                    ui.label("BDS playback uses the default shared-mode CPAL output stream. Current backend requires an F32 output format at the source sample rate; no resampling or bit-perfect claim.");
+                    ui.label("BDS playback uses the default shared-mode CPAL output stream. Current backend requires an F32 output format at the source sample rate; no resampling or bit-perfect output.");
                     ui.add_space(12.0);
                     self.output_settings(ui);
                 }
