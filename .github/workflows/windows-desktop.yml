@@ -32,6 +32,27 @@ jobs:
         working-directory: web
         run: npm install --no-audit --no-fund
 
+      - name: Generate required Windows application icon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "src-tauri/icons" | Out-Null
+
+          # Minimal valid 1x1, 32-bit ICO. Tauri's Windows resource build
+          # requires icon.ico even when the CLI is invoked with --no-bundle.
+          [byte[]]$ico = @(
+            0,0, 1,0, 1,0,
+            1,1,0,0, 1,0, 32,0,
+            48,0,0,0, 22,0,0,0,
+            40,0,0,0, 1,0,0,0,
+            2,0,0,0, 1,0, 32,0,
+            0,0,0,0, 4,0,0,0,
+            0,0,0,0, 0,0,0,0,
+            0,0,0,0, 0,0,0,0,
+            48,68,240,255, 0,0,0,0
+          )
+          [System.IO.File]::WriteAllBytes("src-tauri/icons/icon.ico", $ico)
+
       - name: Build portable Windows executable (no installer)
         run: npx --prefix web tauri build --no-bundle
 
