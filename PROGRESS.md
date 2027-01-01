@@ -19,3 +19,14 @@
 
 ## Qualification policy
 The current UI is an application-shell foundation only. Converter, audio playback and video playback are not yet connected to native UI actions. The hardware-volume capability control is a development preview, not actual DAC detection. Do not claim bit-perfect output until the native backend and captured-output verification prove it. BDS16 remains experimental until real-music qualification is complete.
+
+
+## 2027-01-01 — Native BDS Player integration checkpoint
+
+- Added the shared `bds-core` crate as a path dependency of the native BDS Studio application.
+- Added a native file picker for `.bds` files in the BDS Player workspace.
+- Selected files are read and validated through the existing BDS1 parser, including container geometry, metadata, Radix-3 payload checks and CRC32 verification.
+- The UI reports profile (BDS4/BDS8/BDS16), sample rate, bit depth, frame count, duration and payload size when validation succeeds; invalid files produce an explicit error.
+- Added a native-shell test confirming the BDS profile-to-OSR mapping.
+- This is file inspection/integrity integration only. PCM encoding, audio-device playback, output routing and BDS Video decode remain unimplemented and must not be described as working.
+- GitHub Actions validation is pending for commit `1be530d710df7cb34639e7299cb5b54825611b77`.
