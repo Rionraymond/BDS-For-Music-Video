@@ -10,6 +10,7 @@ mod audio_devices;
 mod audio_playback;
 mod wav_conversion;
 mod video_inspection;
+mod mp4_demux;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
