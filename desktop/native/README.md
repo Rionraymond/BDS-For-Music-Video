@@ -11,7 +11,7 @@ The workspaces share one application shell and common services, while their code
 ## Current native scope
 - Native Rust/egui desktop shell.
 - Unified navigation for Overview, BDS Converter, BDS Player, BDS Video and Settings.
-- BDS Converter has a first bounded-memory stereo WAV → BDS1 pipeline using the shared streaming encoder. It accepts integer PCM 16/24/32-bit and IEEE float32 WAV, with selectable BDS4/BDS8/BDS16 profile and 16/24-bit output. FLAC, multichannel WAV and non-WAV source formats are not supported by this native converter yet.
+- BDS Converter has bounded-memory stereo WAV → BDS1 conversion for integer PCM 16/24/32-bit and IEEE float32 WAV, plus stereo integer FLAC 16/24/32-bit. FLAC is decoded in bounded blocks to a temporary PCM WAV, then passed to the shared streaming encoder. Vorbis comments and the original filename are retained in BDS source metadata. Selectable BDS4/BDS8/BDS16 profiles and 16/24-bit output are available. Multichannel audio, DSF/DSD, FLAC picture-block artwork extraction and real-music quality qualification remain outstanding.
 - BDS Player has shared-mode CPAL output for BDS files with background streaming decode, bounded buffering, transport controls and software gain/mute. Output is limited to a supported F32/I16/U16 format at the exact source sample rate.
 - Audio-output policy controls are a development preview only. No hardware-volume API or DAC capability detection is connected. CPAL playback always uses the shared-mode compatibility backend; the UI must not be interpreted as a verified bit-perfect route.
 - Unit tests cover the policy model, not the physical output path.
