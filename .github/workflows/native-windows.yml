@@ -14,6 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install FFmpeg for native FLAC fixtures
+        uses: FedericoCarboni/setup-ffmpeg@v3
       - name: Test unified BDS Studio shell and output policy
         run: cargo test -p bds-video-native
       - name: Build unified BDS Studio executable
