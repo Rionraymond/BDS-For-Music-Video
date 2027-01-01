@@ -226,15 +226,29 @@ pub fn convert_wav_to_bds(
     }
     drop(output);
 
-    if output_path.exists() {
-        fs::remove_file(output_path)
-            .map_err(|error| format!("Cannot replace existing output file: {error}"))?;
-    }
-    fs::rename(&temporary_path, output_path)
-        .map_err(|error| {
+    let backup_path = output_path.with_extension(format!("{extension}.backup-{}", std::process::id()));
+    let had_existing_output = output_path.exists();
+    if had_existing_output {
+        if backup_path.exists() {
             remove_if_exists(&temporary_path);
-            format!("Cannot move completed BDS file into place: {error}")
-        })?;
+            return Err(format!("Cannot safely replace output: backup path already exists ({})", backup_path.display()));
+        }
+        fs::rename(output_path, &backup_path)
+            .map_err(|error| {
+                remove_if_exists(&temporary_path);
+                format!("Cannot preserve existing output before replacement: {error}")
+            })?;
+    }
+    if let Err(error) = fs::rename(&temporary_path, output_path) {
+        if had_existing_output {
+            let _ = fs::rename(&backup_path, output_path);
+        }
+        remove_if_exists(&temporary_path);
+        return Err(format!("Cannot move completed BDS file into place: {error}"));
+    }
+    if had_existing_output {
+        remove_if_exists(&backup_path);
+    }
     let output_bytes = fs::metadata(output_path).map(|metadata| metadata.len())
         .map_err(|error| format!("Cannot inspect completed BDS file: {error}"))?;
 
