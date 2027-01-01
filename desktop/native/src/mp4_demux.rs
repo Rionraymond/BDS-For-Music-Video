@@ -242,6 +242,47 @@ pub fn parse_track_sample_table(moov: &[u8], wanted_track_id: u32, file_len: u64
     Err(format!("MP4 track ID {wanted_track_id} was not found"))
 }
 
+/// Scans the top-level MP4 atoms, loads only the bounded moov metadata,
+/// and builds a sample index for the requested track.
+pub fn inspect_mp4_track_sample_table<R: Read + Seek>(
+    reader: &mut R,
+    wanted_track_id: u32,
+) -> Result<Mp4SampleTable, String> {
+    let file_len = reader.seek(SeekFrom::End(0))
+        .map_err(|e| format!("Cannot inspect MP4 length: {e}"))?;
+    let mut offset = 0u64;
+    while offset.checked_add(8).ok_or("MP4 scan offset overflow")? <= file_len {
+        reader.seek(SeekFrom::Start(offset)).map_err(|e| format!("Cannot seek MP4 atom: {e}"))?;
+        let mut header = [0u8; 16];
+        reader.read_exact(&mut header[..8]).map_err(|e| format!("Truncated MP4 atom header: {e}"))?;
+        let size32 = u32::from_be_bytes(header[..4].try_into().unwrap()) as u64;
+        let kind = &header[4..8];
+        let (header_size, size) = if size32 == 1 {
+            reader.read_exact(&mut header[8..16]).map_err(|e| format!("Truncated extended MP4 atom header: {e}"))?;
+            (16u64, u64::from_be_bytes(header[8..16].try_into().unwrap()))
+        } else if size32 == 0 {
+            (8u64, file_len - offset)
+        } else {
+            (8u64, size32)
+        };
+        if size < header_size || size > file_len - offset {
+            return Err("MP4 atom exceeds file bounds while locating moov".into());
+        }
+        if kind == b"moov" {
+            if size > 32 * 1024 * 1024 {
+                return Err("MP4 moov metadata exceeds the 32 MiB safety limit".into());
+            }
+            let payload_len = usize::try_from(size - header_size).map_err(|_| "MP4 moov size overflow")?;
+            let mut moov = vec![0u8; payload_len];
+            reader.read_exact(&mut moov).map_err(|e| format!("Cannot read MP4 moov metadata: {e}"))?;
+            return parse_track_sample_table(&moov, wanted_track_id, file_len);
+        }
+        offset = offset.checked_add(size).ok_or("MP4 atom offset overflow")?;
+        if size == 0 { break; }
+    }
+    Err("MP4 moov atom not found".into())
+}
+
 /// Reads one indexed sample on demand. The caller controls scheduling and buffering;
 /// this helper never reads or allocates the complete media file.
 pub fn read_sample<R: Read + Seek>(reader: &mut R, sample: &Mp4Sample) -> Result<Vec<u8>, String> {
