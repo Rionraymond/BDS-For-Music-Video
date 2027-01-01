@@ -23,7 +23,7 @@ The workspaces share one application shell and common services, while their code
 - This stage does not open a playback stream, change the active device, perform resampling or volume control, or establish WASAPI exclusive-mode / bit-perfect output.
 
 ## Important limitations
-The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Native file selection, conversion jobs, BDS decode-to-device playback, Windows WASAPI backend, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
+The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Native conversion jobs, broad source-format support, device selection, Windows WASAPI exclusive mode, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
 
 ## Build
 ```powershell
@@ -46,9 +46,10 @@ cargo build --release -p bds-video-native
 
 
 ## Native BDS audio playback — first shared-mode implementation
-- The BDS Player now has Play, Pause/Resume and Stop controls for a selected `.bds` file.
-- Playback uses the BDS streaming decoder on a background producer thread and a bounded three-second PCM queue; the audio callback consumes queued stereo frames.
-- CPAL opens the default output device in shared mode. The current first backend accepts a reported F32 output format with at least two channels at the exact source sample rate. Unsupported rates/formats fail with an explicit message instead of silently resampling.
-- Software gain and mute are applied in the output callback. This necessarily changes samples and is compatibility playback, not bit-perfect output.
-- Limitations: no resampler, device selector, seek, playlist/queue, gapless playback, WASAPI exclusive mode, or hardware-volume control yet. The callback currently uses a mutex-protected queue and requires real-device stress/latency testing before production qualification.
+- The BDS Player has Play, Pause/Resume and Stop controls for a selected `.bds` file.
+- Playback uses the BDS streaming decoder on a background producer thread and a bounded PCM queue; the output callback consumes queued stereo frames. A roughly 250 ms pre-buffer is used before starting the device stream.
+- CPAL opens the default output device in shared mode and selects a supported F32, I16 or U16 format with at least two channels at the exact source sample rate. Unsupported rates/formats fail explicitly instead of silently resampling.
+- Software gain and mute are applied in the output callback. This changes samples and is compatibility playback, not bit-perfect output.
+- Tests cover bounded queue policy, gain application, and pause-without-consuming-queued-frames. CI compilation does not establish physical speaker output or long-duration stability.
+- Limitations: no resampler, device selector, seek, playlist/queue, gapless playback, WASAPI exclusive mode, or hardware-volume control. The callback currently uses a mutex-protected queue and requires real-device stress/latency testing before production qualification.
 - A successful Windows CI build only proves compilation. Speaker output and long-duration playback must still be tested on physical Windows hardware.
