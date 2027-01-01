@@ -16,6 +16,11 @@ enum ModulePage { Home, Converter, Player, Video, Settings }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum VolumePath { Hardware, Software }
 
+fn format_playback_position(position_ns: u64) -> String {
+    let total_seconds = position_ns / 1_000_000_000;
+    format!("{:02}:{:02}", total_seconds / 60, total_seconds % 60)
+}
+
 #[derive(Debug, Clone, Copy)]
 struct OutputPolicy {
     volume_path: VolumePath,
@@ -568,7 +573,14 @@ impl BdsStudioApp {
                 self.playback = None;
             }
             Ok((queued, _, _)) => {
-                self.playback_status = Some(format!("Playing · {:.2} s buffered", queued as f64 / player.sample_rate() as f64));
+                let position = player.position_ns()
+                    .map(format_playback_position)
+                    .unwrap_or_else(|_| "--:--".to_owned());
+                let state = if player.is_paused() { "Paused" } else { "Playing" };
+                self.playback_status = Some(format!(
+                    "{state} · {position} · {:.2} s buffered",
+                    queued as f64 / player.sample_rate() as f64,
+                ));
             }
             Err(error) => self.playback_status = Some(error),
         }
@@ -680,7 +692,9 @@ impl eframe::App for BdsStudioApp {
         self.initialize_font(ctx);
         self.refresh_playback_status();
         self.refresh_converter_status();
-        if self.converter_receiver.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(100)); }
+        if self.converter_receiver.is_some() || self.playback.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if !self.audio_devices_initialized {
             self.refresh_output_devices();
             self.audio_devices_initialized = true;
@@ -859,6 +873,13 @@ fn main() -> eframe::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_position_format_is_minutes_and_seconds() {
+        assert_eq!(format_playback_position(0), "00:00");
+        assert_eq!(format_playback_position(61_999_999_999), "01:01");
+        assert_eq!(format_playback_position(3_600_000_000_000), "60:00");
+    }
 
     fn policy(path: VolumePath) -> OutputPolicy {
         OutputPolicy {
