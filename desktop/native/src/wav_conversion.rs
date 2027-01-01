@@ -7,6 +7,7 @@
 
 use bds_core::encoder::BdsStreamEncoder;
 use bds_core::Profile;
+use claxon::FlacReader;
 use hound::{SampleFormat, WavReader, WavSpec};
 use serde_json::json;
 use std::fs::{self, File, OpenOptions};
@@ -156,6 +157,19 @@ pub fn convert_wav_to_bds_controlled(
     output_bit_depth: u8,
     control: &ConversionControl,
 ) -> Result<ConversionReport, String> {
+    convert_wav_to_bds_with_source_metadata(input_path, output_path, profile, output_bit_depth, control, "WAV", json!({}), None)
+}
+
+fn convert_wav_to_bds_with_source_metadata(
+    input_path: &Path,
+    output_path: &Path,
+    profile: Profile,
+    output_bit_depth: u8,
+    control: &ConversionControl,
+    source_container: &str,
+    source_tags: serde_json::Value,
+    original_file_name: Option<&str>,
+) -> Result<ConversionReport, String> {
     if !matches!(output_bit_depth, 16 | 24) {
         return Err("BDS output bit depth must be 16 or 24".to_owned());
     }
@@ -193,10 +207,11 @@ pub fn convert_wav_to_bds_controlled(
         if input == output { return Err("Input and output resolve to the same file".to_owned()); }
     }
 
-    let file_name = input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.wav");
+    let file_name = original_file_name.unwrap_or_else(|| input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.wav"));
     let metadata = json!({
         "source": {
-            "container": "WAV",
+            "container": source_container,
+            "tags": source_tags,
             "file_name": file_name,
             "sample_rate_hz": spec.sample_rate,
             "channels": spec.channels,
