@@ -540,6 +540,37 @@ mod tests {
     use hound::{WavWriter, WavSpec};
     use std::time::{SystemTime, UNIX_EPOCH};
 
+
+    fn append_be_string(target: &mut Vec<u8>, value: &[u8]) {
+        target.extend_from_slice(&(value.len() as u32).to_be_bytes());
+        target.extend_from_slice(value);
+    }
+
+    #[test]
+    fn parses_flac_picture_block_and_encodes_artwork() {
+        let mut block = Vec::new();
+        block.extend_from_slice(&3u32.to_be_bytes());
+        append_be_string(&mut block, b"image/png");
+        append_be_string(&mut block, "Cover depan".as_bytes());
+        for value in [1u32, 1, 24, 0] { block.extend_from_slice(&value.to_be_bytes()); }
+        let image = [0x89, b'P', b'N', b'G'];
+        block.extend_from_slice(&(image.len() as u32).to_be_bytes());
+        block.extend_from_slice(&image);
+
+        let parsed = parse_flac_picture_block(&block).unwrap().unwrap();
+        assert_eq!(parsed["type"], 3);
+        assert_eq!(parsed["mime_type"], "image/png");
+        assert_eq!(parsed["description"], "Cover depan");
+        assert_eq!(parsed["width"], 1);
+        assert_eq!(parsed["height"], 1);
+        assert_eq!(parsed["data_base64"], "iVBORw==");
+    }
+
+    #[test]
+    fn rejects_truncated_flac_picture_block() {
+        assert!(parse_flac_picture_block(&[0, 0, 0, 3]).is_err());
+    }
+
     fn unique_path(extension: &str) -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
         std::env::temp_dir().join(format!(
