@@ -784,7 +784,7 @@ mod tests {
         assert_eq!(parsed.metadata["source"]["tags"]["TITLE"], "BDS Native FLAC Fixture");
         assert_eq!(parsed.metadata["source"]["tags"]["ARTIST"], "Automated Test");
         assert_eq!(parsed.metadata["source"]["tags"]["GENRE"], "Test");
-        assert_eq!(parsed.metadata["album_art"]["type"], 3);
+        assert_eq!(parsed.metadata["album_art"]["type"], 0, "FFmpeg fixture is encoded as the FLAC Other picture type");
         assert_eq!(parsed.metadata["album_art"]["mime_type"], "image/png");
         assert!(!parsed.metadata["album_art"]["data_base64"].as_str().unwrap().is_empty());
 
