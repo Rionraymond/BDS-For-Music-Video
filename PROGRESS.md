@@ -101,7 +101,7 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 
 ## 2027-01-01 — First native BDS audio output milestone
 
-- Added `desktop/native/src/audio_playback.rs`: opens a BDS file with `BdsStreamDecoder`, selects the default CPAL shared-mode output device, and requires an F32 output format at the exact source sample rate.
+- Added `desktop/native/src/audio_playback.rs`: opens a BDS file with `BdsStreamDecoder`, selects the default CPAL shared-mode output device, and supports F32, I16 and U16 output formats at the exact source sample rate.
 - Added a background decoder producer and a bounded three-second stereo PCM queue feeding the audio callback; this avoids decoding the complete track into RAM before playback.
 - Connected Play, Pause/Resume and Stop controls to the native BDS Player.
 - Added software gain/mute to the output callback. Hardware-volume mode resets software gain to unity; no hardware volume API is claimed.
