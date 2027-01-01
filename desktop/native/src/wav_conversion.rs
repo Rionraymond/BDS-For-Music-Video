@@ -1,9 +1,9 @@
 //! Bounded-memory PCM WAV → BDS1 conversion for the native desktop app.
 //!
-//! The converter accepts stereo integer PCM (16/24/32-bit) and IEEE float32 WAV.
-//! It writes to a temporary file, streams fixed-size PCM blocks through the
-//! existing BDS streaming encoder, patches the final BDS1 header, then renames
-//! the completed output into place. FLAC and non-stereo sources are not accepted.
+//! The converter accepts stereo integer PCM (16/24/32-bit) and IEEE float32 WAV,
+//! plus stereo integer FLAC (16/24/32-bit). FLAC is decoded in bounded blocks to
+//! a temporary PCM WAV before the shared BDS streaming encoder runs. The final
+//! BDS1 header is patched before the completed output is moved into place.
 
 use bds_core::encoder::BdsStreamEncoder;
 use bds_core::Profile;
@@ -332,7 +332,7 @@ fn convert_wav_to_bds_with_source_metadata(
         },
         "conversion": {
             "application": "BDS Studio",
-            "pipeline": "streaming_wav_pcm_to_bds1",
+            "pipeline": if source_container == "FLAC" { "bounded_flac_decode_then_streaming_pcm_to_bds1" } else { "streaming_wav_pcm_to_bds1" },
             "block_frames": BLOCK_FRAMES
         }
     });
