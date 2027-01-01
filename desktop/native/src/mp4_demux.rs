@@ -1,7 +1,7 @@
 use std::io::{Read, Seek, SeekFrom};
 
 const MAX_TABLE_ENTRIES: usize = 1_000_000;
-const MAX_SAMPLES: usize = 10_000_000;
+const MAX_SAMPLES: usize = 2_000_000;
 const MAX_SAMPLE_BYTES: u64 = 512 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
