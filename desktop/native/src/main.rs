@@ -386,6 +386,14 @@ impl BdsStudioApp {
         }
     }
 
+    fn toggle_pause(&mut self) {
+        if let Some(player) = &self.playback {
+            let paused = !player.is_paused();
+            player.set_paused(paused);
+            self.playback_status = Some(if paused { "Playback paused." } else { "Playback resumed." }.to_owned());
+        }
+    }
+
     fn stop_playback(&mut self) {
         if let Some(mut player) = self.playback.take() { player.stop(); }
         self.playback_status = Some("Playback stopped.".to_owned());
@@ -479,6 +487,7 @@ impl BdsStudioApp {
                 }
             });
             let gain = if self.muted { 0.0 } else { 10.0_f32.powf(self.volume_db / 20.0) };
+            if let Some(player) = &self.playback { player.set_gain(gain); }
             ui.label(format!("Digital gain: {:.4} · {}", gain, if self.muted { "muted" } else { "active" }));
             ui.label("Software attenuation changes samples: this path is not bit-perfect.");
         }
@@ -576,6 +585,10 @@ impl eframe::App for BdsStudioApp {
                     if self.selected_path.is_some() {
                         ui.horizontal(|ui| {
                             if ui.button("Play").clicked() { self.start_playback(); }
+                            if let Some(player) = &self.playback {
+                                let label = if player.is_paused() { "Resume" } else { "Pause" };
+                                if ui.button(label).clicked() { self.toggle_pause(); }
+                            }
                             if ui.button("Stop").clicked() { self.stop_playback(); }
                             if ui.button("Decode 1-second PCM preview").clicked() { self.decode_one_second_preview(); }
                         });
