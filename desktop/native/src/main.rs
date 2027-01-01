@@ -514,7 +514,7 @@ impl BdsStudioApp {
             Ok(()) => { ui.colored_label(egui::Color32::YELLOW, "Compatibility policy checks passed · not bit-perfect"); }
             Err(reason) => { ui.colored_label(egui::Color32::RED, format!("Output unavailable: {reason}")); }
         }
-        ui.weak("The shared-mode playback backend is connected for a restricted F32 format. DAC detection, resampling, hardware volume, exclusive mode and captured-output bit-perfect verification are not implemented.");
+        ui.weak("The shared-mode playback backend supports F32/I16/U16 at the source rate. DAC detection, resampling, hardware volume, exclusive mode and captured-output bit-perfect verification are not implemented.");
     }
 }
 
@@ -558,9 +558,9 @@ impl eframe::App for BdsStudioApp {
                     ui.heading("Welcome to BDS Studio");
                     ui.label("One desktop application for converting, listening to and watching BDS media.");
                     ui.add_space(12.0);
-                    Self::module_card(ui, "BDS Converter", "Encode supported audio sources into BDS and manage conversion profiles.", "Module shell ready · conversion pipeline not connected");
+                    Self::module_card(ui, "BDS Converter", "Encode supported audio sources into BDS and manage conversion profiles.", "Module shell ready · native PCM conversion not connected");
                     ui.add_space(8.0);
-                    Self::module_card(ui, "BDS Player", "Play BDS and supported audio formats with metadata and album artwork.", "Module shell ready · native playback backend not connected");
+                    Self::module_card(ui, "BDS Player", "Play BDS and supported audio formats with metadata and album artwork.", "BDS shared-mode playback connected · limited format/rate support");
                     ui.add_space(8.0);
                     Self::module_card(ui, "BDS Video", "Open and play supported video containers, including the planned BDS Video format.", "Module shell ready · demux and video decode not connected");
                     ui.add_space(12.0);
@@ -571,7 +571,7 @@ impl eframe::App for BdsStudioApp {
                     ui.label("Conversion workspace");
                     ui.separator();
                     ui.label("Planned pipeline: source selection → format inspection → BDS profile selection (BDS4 / BDS8 / BDS16 / Auto) → conversion → integrity verification.");
-                    ui.label("The shared BDS Rust engine is linked. The first native integration step is BDS1 file selection and integrity inspection in Player; PCM source encoding is not wired yet.");
+                    ui.label("The shared BDS Rust engine is linked, but native PCM-to-BDS conversion is not wired into this workspace yet. The BDS streaming encoder is available for the next integration stage.");
                     ui.add_space(8.0);
                     ui.weak("Status: integration foundation");
                 }
@@ -596,7 +596,7 @@ impl eframe::App for BdsStudioApp {
                     }
                     if let Some(status) = &self.playback_status { ui.label(status); }
                     if let Some(summary) = &self.decode_preview { ui.colored_label(egui::Color32::LIGHT_GREEN, summary); }
-                    ui.label("BDS playback uses the default shared-mode CPAL output stream. Current backend requires a supported F32/I16/U16 output format at the source sample rate; no resampling or bit-perfect output.");
+                    ui.label("BDS playback uses the default shared-mode CPAL output stream. It requires a supported F32/I16/U16 output format at the exact source sample rate; there is no resampling, device selector or bit-perfect path.");
                     ui.add_space(12.0);
                     self.output_settings(ui);
                 }
@@ -604,7 +604,7 @@ impl eframe::App for BdsStudioApp {
                     ui.heading("BDS Video");
                     ui.label(&self.selected_file);
                     ui.separator();
-                    ui.label("Planned features: video library, timeline, playback controls, audio/video synchronization and BDS Video container support.");
+                    ui.label("Planned features: video library, timeline, playback controls, audio/video synchronization and BDS Video container support. The native demux/decode pipeline is not yet integrated.");
                     ui.label("Native demux, video decode and synchronized audio playback are not connected yet.");
                     ui.add_space(8.0);
                     ui.weak("Status: unified application module shell");
