@@ -215,23 +215,17 @@ fn parse_track(trak: &[u8], wanted_id: u32, file_len: u64) -> Result<Option<Mp4S
         let chunk_number = u32::try_from(chunk_index + 1).map_err(|_| "Chunk index overflow")?;
         while map_index + 1 < mapping.len() && mapping[map_index + 1].first_chunk <= chunk_number { map_index += 1; }
         let per_chunk = mapping[map_index].samples_per_chunk as usize;
+        let mut sample_offset = *chunk_offset;
         for _ in 0..per_chunk {
             if sample_index >= sizes.len() { return Err("stsc maps more samples than stsz".into()); }
             let size = sizes[sample_index];
-            let offset = if sample_index == 0 || samples.last().map(|s: &Mp4Sample| s.index).is_none() {
-                *chunk_offset
-            } else if samples.last().unwrap().index as usize + 1 == sample_index && sample_index > 0 {
-                let previous = samples.last().unwrap();
-                // Samples within one chunk are contiguous. At each chunk boundary,
-                // the current chunk's declared offset takes precedence.
-                if previous.offset + previous.size as u64 <= *chunk_offset && previous.offset < *chunk_offset { *chunk_offset } else { previous.offset + previous.size as u64 }
-            } else { *chunk_offset };
-            let end = offset.checked_add(size as u64).ok_or("Sample byte range overflow")?;
+            let end = sample_offset.checked_add(size as u64).ok_or("Sample byte range overflow")?;
             if end > file_len { return Err("MP4 sample points beyond end of file".into()); }
             let duration = durations[sample_index];
             let index = u32::try_from(sample_index + 1).map_err(|_| "Sample index overflow")?;
             let is_sync = sync.as_ref().map(|entries| entries.binary_search(&index).is_ok()).unwrap_or(true);
-            samples.push(Mp4Sample { index, offset, size, dts, duration, is_sync });
+            samples.push(Mp4Sample { index, offset: sample_offset, size, dts, duration, is_sync });
+            sample_offset = end;
             dts = dts.checked_add(duration as u64).ok_or("MP4 decode timestamp overflow")?;
             sample_index += 1;
         }
