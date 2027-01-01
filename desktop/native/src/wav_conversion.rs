@@ -726,6 +726,7 @@ mod tests {
         use std::process::Command;
         let wav = unique_path("wav");
         let flac = unique_path("flac");
+        let cover = unique_path("png");
         let output = unique_path("bds");
         let spec = WavSpec {
             channels: 2,
@@ -743,15 +744,26 @@ mod tests {
             }
             writer.finalize().unwrap();
         }
+        let cover_generated = Command::new("ffmpeg")
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                   "-i", "color=c=red:s=16x16", "-frames:v", "1"])
+            .arg(&cover)
+            .status()
+            .expect("FFmpeg must be installed in the native CI job");
+        assert!(cover_generated.success(), "FFmpeg failed to generate cover fixture");
         let encoded = Command::new("ffmpeg")
             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
             .arg(&wav)
-            .args(["-c:a", "flac", "-metadata", "title=BDS Native FLAC Fixture",
+            .args(["-i"])
+            .arg(&cover)
+            .args(["-map", "0:a:0", "-map", "1:v:0", "-c:a", "flac",
+                   "-c:v", "copy", "-disposition:v:0", "attached_pic",
+                   "-metadata", "title=BDS Native FLAC Fixture",
                    "-metadata", "artist=Automated Test", "-metadata", "genre=Test"])
             .arg(&flac)
             .status()
             .expect("FFmpeg must be installed in the native CI job");
-        assert!(encoded.success(), "FFmpeg failed to generate FLAC fixture");
+        assert!(encoded.success(), "FFmpeg failed to generate FLAC fixture with embedded artwork");
 
         let control = ConversionControl::new();
         let report = convert_flac_to_bds_controlled(
@@ -772,6 +784,9 @@ mod tests {
         assert_eq!(parsed.metadata["source"]["tags"]["TITLE"], "BDS Native FLAC Fixture");
         assert_eq!(parsed.metadata["source"]["tags"]["ARTIST"], "Automated Test");
         assert_eq!(parsed.metadata["source"]["tags"]["GENRE"], "Test");
+        assert_eq!(parsed.metadata["album_art"]["type"], 3);
+        assert_eq!(parsed.metadata["album_art"]["mime_type"], "image/png");
+        assert!(!parsed.metadata["album_art"]["data_base64"].as_str().unwrap().is_empty());
 
         let mut decoder = bds_core::decoder::BdsStreamDecoder::new(std::io::Cursor::new(bytes))
             .expect("BDS decoder must accept converted FLAC");
@@ -781,7 +796,7 @@ mod tests {
             decoded_frames += block.left.len() as u64;
         }
         assert_eq!(decoded_frames, 4096);
-        for path in [&wav, &flac, &output] { remove_if_exists(path); }
+        for path in [&wav, &flac, &cover, &output] { remove_if_exists(path); }
     }
 
     #[test]
