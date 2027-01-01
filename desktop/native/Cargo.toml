@@ -11,3 +11,4 @@ bds-core = { path = "../../audio/bds/rust" }
 rfd = "0.15"
 cpal = "0.15"
 hound = "3.5"
+serde_json = "1"
