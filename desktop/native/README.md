@@ -16,3 +16,9 @@ cargo test -p bds-video-native
 cargo run -p bds-video-native
 cargo build --release -p bds-video-native
 ```
+
+## Volume behavior
+- Bit-perfect mode locks digital gain at 0 dB because any digital attenuation or mute changes sample values.
+- Compatibility mode exposes software volume from -60 dB to 0 dB plus mute. This is intentionally not labelled bit-perfect.
+- A future Windows device backend may expose a genuine DAC/driver hardware-volume control where supported; it must be verified as hardware/device volume and must not silently fall back to digital gain while claiming bit-perfect.
+- The current UI is a policy/UI foundation only; the slider is not connected to a playback stream until the native audio backend is integrated.
