@@ -888,7 +888,7 @@ impl eframe::App for BdsStudioApp {
                             let duration = total_ticks as f64 / table.timescale as f64;
                             let first = table.samples.first().ok_or("Selected track has no samples")?;
                             Ok(format!(
-                                "Sample index ready · track {} ({}) · codec {} · {} samples · {} sync samples · timescale {} Hz · {:.3} s · first sample: offset {}, {} bytes",
+                                "Sample index ready · track {} ({}) · codec {} · {} samples · {} sync samples · timescale {} Hz · {:.3} s · DTS index only (ctts/edit lists not yet applied) · first sample: offset {}, {} bytes",
                                 table.track_id, table.handler, table.codec, table.samples.len(), sync_count,
                                 table.timescale, duration, first.offset, first.size
                             ))
