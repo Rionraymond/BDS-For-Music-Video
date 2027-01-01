@@ -139,3 +139,9 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Changed the one-second PCM preview to stream from the file. The UI now explicitly states that a short preview does not verify the complete payload CRC32.
 - Added GitHub issue #2 as the release-blocker and integration-bug checklist: https://github.com/Rionraymond/BDS-For-Music-Video/issues/2
 - Corrected native README statements that previously described the CPAL player as disconnected and implied that the hardware-volume/bit-perfect policy path was verified. It is a preview; only shared-mode compatibility playback is implemented.
+
+
+## 2027-01-01 — Unified distribution policy
+
+- Changed the legacy Tauri BDS Video workflow to compile-check the reference workbench only; it no longer assembles or uploads a separate BDS Video EXE/ZIP.
+- The intended desktop distribution remains one unified BDS Studio portable package. Converter, Player and Video are workspaces inside that application, not separate downloads.
