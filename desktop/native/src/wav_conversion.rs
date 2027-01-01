@@ -310,6 +310,18 @@ mod tests {
         assert_eq!(report.frame_count, 2048);
         assert_eq!(report.output_path, output);
 
+        // Exercise the streaming decoder too: this verifies that the patched
+        // final metadata (including interpolation pre/post-roll) is consistent.
+        let mut decoder = bds_core::decoder::BdsStreamDecoder::new(std::io::Cursor::new(bytes))
+            .expect("converted BDS must initialize the streaming decoder");
+        let mut decoded_frames = 0u64;
+        while let Some(block) = decoder.read_next_block(1024).unwrap() {
+            assert_eq!(block.left.len(), block.right.len());
+            assert!(block.left.iter().chain(&block.right).all(|sample| sample.is_finite()));
+            decoded_frames += block.left.len() as u64;
+        }
+        assert_eq!(decoded_frames, 2048);
+
         fs::remove_file(input).unwrap();
         fs::remove_file(output).unwrap();
     }
