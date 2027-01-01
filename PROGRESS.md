@@ -88,3 +88,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Began the next native Player milestone: added CPAL-based audio output-device enumeration to BDS Studio. It lists device names, marks the system default device, and displays reported channel counts, sample-rate ranges and sample formats. It refreshes at startup and manually.
 - Scope is intentionally limited to discovery. No stream is opened and no playback, resampling, software/hardware volume routing, WASAPI exclusive mode or bit-perfect output is claimed.
 - Validation of this new stage is pending the newly triggered Windows native build and Rust/web CI workflows.
+
+
+## 2027-01-01 — CPAL Linux CI dependency repair
+
+- Investigated the completed workflow set on commit `24e0d9c578827e075ad5ac690909c8bf83f0da36`.
+- BDS Studio Windows Portable passed, including native tests, release build and portable package upload.
+- BDS Video Windows Portable passed, including EXE and ZIP artifact upload.
+- Web CI passed. The only failure was the Rust workspace job: CPAL's Linux backend compiled `alsa-sys`, but the Ubuntu runner lacked the ALSA development package (`alsa.pc` / `libasound2-dev`). This was a CI host dependency failure, not a Rust source-code error.
+- Updated `.github/workflows/ci.yml` to install `pkg-config` and `libasound2-dev` before Rust workspace tests. The fix triggers a fresh CI run; its result must be verified before marking the checkpoint green.
