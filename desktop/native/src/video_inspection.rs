@@ -124,19 +124,19 @@ pub fn inspect_mp4<R: Read + Seek>(reader: &mut R) -> Result<Mp4Inspection, Stri
         let mut header = [0u8; 16];
         reader.read_exact(&mut header[..8]).map_err(|e| format!("Truncated MP4 atom header: {e}"))?;
         let size32 = u32::from_be_bytes(header[..4].try_into().unwrap()) as u64;
-        let kind = &header[4..8];
+        let kind = [header[4], header[5], header[6], header[7]];
         let (header_size, size) = if size32 == 1 {
             reader.read_exact(&mut header[8..16]).map_err(|e| format!("Truncated extended atom header: {e}"))?;
             (16u64, u64::from_be_bytes(header[8..16].try_into().unwrap()))
         } else if size32 == 0 { (8, file_len - offset) } else { (8, size32) };
         if size < header_size || size > file_len - offset { return Err("MP4 atom exceeds file bounds".into()); }
-        if kind == b"ftyp" {
+        if &kind == b"ftyp" {
             if size < 16 || size > 1024 * 1024 { return Err("Invalid MP4 ftyp atom".into()); }
             let mut data = vec![0; (size - 8) as usize];
             reader.read_exact(&mut data).map_err(|e| e.to_string())?;
             major_brand = String::from_utf8_lossy(&data[..4]).into_owned();
             compatible_brands = data[8..].chunks_exact(4).map(|v| String::from_utf8_lossy(v).into_owned()).collect();
-        } else if kind == b"moov" {
+        } else if &kind == b"moov" {
             if size > MAX_MOOV_BYTES { return Err("MP4 moov metadata exceeds the 32 MiB safety limit".into()); }
             let mut data = vec![0; (size - 8) as usize];
             reader.read_exact(&mut data).map_err(|e| e.to_string())?;
