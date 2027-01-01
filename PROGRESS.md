@@ -30,3 +30,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added a native-shell test confirming the BDS profile-to-OSR mapping.
 - This is file inspection/integrity integration only. PCM encoding, audio-device playback, output routing and BDS Video decode remain unimplemented and must not be described as working.
 - GitHub Actions validation is pending for commit `1be530d710df7cb34639e7299cb5b54825611b77`.
+
+
+## 2027-01-01 — Native decoder preview and CI repairs
+
+- Connected the native BDS Player to `BdsStreamDecoder` for a bounded one-second PCM decode preview. The UI reports decoded frame count, peak and RMS; this is decoder validation, not audio-device playback.
+- Kept whole-file BDS1 parser/CRC validation before preview decode. Decoder output is checked for non-finite samples.
+- Fixed the web CI environment: the FLAC streaming integration suite generates fixtures with FFmpeg, so the Ubuntu job now installs FFmpeg before running Node tests. The previous failure was `spawnSync ffmpeg ENOENT`; 62 of 63 tests had passed before the missing dependency stopped the suite.
+- Repaired the legacy Tauri portable workflow: it previously launched the CLI from `web/`, where the root-level `src-tauri/` project could not be discovered. The CLI now runs from repository root, and Tauri frontend commands use `npm --prefix web` to match the repository layout.
+- Native, web CI and Tauri portable workflows were triggered again after the fixes. Results are pending; no success is claimed until the jobs finish.
+- The native portable build from the earlier checkpoint passed and produced artifact `BDS-Studio-Portable` (run 53137212467). It is an experimental shell build, not a finished player/converter release.
