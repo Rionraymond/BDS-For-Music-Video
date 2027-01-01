@@ -132,7 +132,7 @@ pub fn inspect_mp4<R: Read + Seek>(reader: &mut R) -> Result<Mp4Inspection, Stri
         if size < header_size || size > file_len - offset { return Err("MP4 atom exceeds file bounds".into()); }
         if &kind == b"ftyp" {
             if size < 16 || size > 1024 * 1024 { return Err("Invalid MP4 ftyp atom".into()); }
-            let mut data = vec![0; (size - 8) as usize];
+            let mut data = vec![0; (size - header_size) as usize];
             reader.read_exact(&mut data).map_err(|e| e.to_string())?;
             major_brand = String::from_utf8_lossy(&data[..4]).into_owned();
             compatible_brands = data[8..].chunks_exact(4).map(|v| String::from_utf8_lossy(v).into_owned()).collect();
@@ -193,12 +193,55 @@ mod tests {
         assert_eq!(parsed.moov_bytes, moov.len() as u64 - 8);
     }
 
+    struct SparseMp4 {
+        position: u64,
+        length: u64,
+    }
+
+    impl Read for SparseMp4 {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            if self.position >= self.length { return Ok(0); }
+            let count = output.len().min((self.length - self.position) as usize);
+            output[..count].fill(0);
+            if self.position == 0 && count >= 8 {
+                output[..4].copy_from_slice(&((MAX_MOOV_BYTES + 9) as u32).to_be_bytes());
+                output[4..8].copy_from_slice(b"moov");
+            }
+            self.position += count as u64;
+            Ok(count)
+        }
+    }
+
+    impl Seek for SparseMp4 {
+        fn seek(&mut self, from: SeekFrom) -> std::io::Result<u64> {
+            let next = match from {
+                SeekFrom::Start(value) => value as i128,
+                SeekFrom::End(value) => self.length as i128 + value as i128,
+                SeekFrom::Current(value) => self.position as i128 + value as i128,
+            };
+            if next < 0 { return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "negative seek")); }
+            self.position = next as u64;
+            Ok(self.position)
+        }
+    }
+
     #[test]
     fn rejects_moov_over_safety_limit_before_allocating_it() {
+        let mut file = SparseMp4 { position: 0, length: MAX_MOOV_BYTES + 9 };
+        let error = inspect_mp4(&mut file).unwrap_err();
+        assert!(error.contains("32 MiB safety limit"));
+    }
+
+    #[test]
+    fn supports_extended_size_ftyp_atom() {
         let mut file = Vec::new();
-        file.extend_from_slice(&((MAX_MOOV_BYTES + 8) as u32).to_be_bytes());
-        file.extend_from_slice(b"moov");
+        file.extend_from_slice(&1u32.to_be_bytes());
         file.extend_from_slice(b"ftyp");
-        assert!(inspect_mp4(&mut Cursor::new(file)).is_err());
+        file.extend_from_slice(&24u64.to_be_bytes());
+        file.extend_from_slice(b"isom");
+        file.extend_from_slice(&0u32.to_be_bytes());
+        file.extend_from_slice(b"isom");
+        let error = inspect_mp4(&mut Cursor::new(file)).unwrap_err();
+        assert!(error.contains("moov atom not found"));
     }
 }
