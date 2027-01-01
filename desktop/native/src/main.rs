@@ -132,6 +132,7 @@ impl BdsStudioApp {
     fn apply_selected_font(&mut self, ctx: &egui::Context) {
         let Some(path) = self.active_font_path.clone() else {
             self.active_font_name = "Default".to_owned();
+            ctx.set_fonts(egui::FontDefinitions::default());
             self.font_status = Some("Using BDS Studio default font.".to_owned());
             return;
         };
