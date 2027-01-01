@@ -13,16 +13,15 @@ The workspaces share one application shell and common services, while their code
 - Unified navigation for Overview, BDS Converter, BDS Player, BDS Video and Settings.
 - BDS Converter has a first bounded-memory stereo WAV → BDS1 pipeline using the shared streaming encoder. It accepts integer PCM 16/24/32-bit and IEEE float32 WAV, with selectable BDS4/BDS8/BDS16 profile and 16/24-bit output. FLAC, multichannel WAV and non-WAV source formats are not supported by this native converter yet.
 - BDS Player has shared-mode CPAL output for BDS files with background streaming decode, bounded buffering, transport controls and software gain/mute. Output is limited to a supported F32/I16/U16 format at the exact source sample rate.
-- Initial audio-output policy preview:
-  - Verified hardware volume path: preserve source sample rate and sample values for bit-perfect output.
-  - Software volume path: compatibility mode, digital attenuation and DAC-maximum-rate output policy; explicitly not bit-perfect.
-- Unit tests for the output policy.
+- Audio-output policy controls are a development preview only. No hardware-volume API or DAC capability detection is connected. CPAL playback always uses the shared-mode compatibility backend; the UI must not be interpreted as a verified bit-perfect route.
+- Unit tests cover the policy model, not the physical output path.
 
-## Native audio-device discovery
-- The Settings and Player output-policy sections enumerate Windows audio output devices through CPAL.
-- The default output device is marked, and each device's reported channel count, sample-rate range and sample format are displayed.
+## Native audio-device discovery and playback
+- The Settings and Player output-policy sections enumerate output devices through CPAL. The default output device is marked, and reported channel count, sample-rate range and sample format are displayed.
 - Device enumeration is refreshed on application startup and can be refreshed manually.
-- This stage does not open a playback stream, change the active device, perform resampling or volume control, or establish WASAPI exclusive-mode / bit-perfect output.
+- Playback opens the default device in shared mode, selects a supported F32/I16/U16 output format at the exact BDS source rate, and uses a background streaming decoder with a bounded PCM queue and approximately 250 ms pre-buffer.
+- Play, Pause/Resume, Stop, software gain and mute are connected. The callback currently uses a mutex-protected queue.
+- There is no device selector, resampler, seek, queue/playlist, gapless playback, WASAPI exclusive mode, hardware-volume control or captured-output verification. Playback has not yet been qualified on physical Windows devices.
 
 ## Important limitations
 The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Conversion job cancellation/queueing, broad source-format support (including FLAC), device selection, Windows WASAPI exclusive mode, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
