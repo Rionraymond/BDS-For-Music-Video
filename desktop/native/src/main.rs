@@ -75,6 +75,7 @@ struct BdsStudioApp {
     active_font_name: String,
     font_status: Option<String>,
     font_initialized: bool,
+    available_fonts: Vec<(String, PathBuf)>,
 }
 
 impl Default for BdsStudioApp {
@@ -106,6 +107,7 @@ impl Default for BdsStudioApp {
             active_font_name: "Default".to_owned(),
             font_status: None,
             font_initialized: false,
+            available_fonts: Vec::new(),
         }
     }
 }
@@ -183,6 +185,7 @@ impl BdsStudioApp {
                 self.active_font_name = source.file_stem().and_then(|s| s.to_str())
                     .unwrap_or("Imported font").to_owned();
                 self.active_font_path = Some(path.clone());
+                self.refresh_available_fonts();
                 if let Some(parent) = Self::font_settings_path().parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
@@ -193,9 +196,27 @@ impl BdsStudioApp {
         }
     }
 
+    fn refresh_available_fonts(&mut self) {
+        self.available_fonts.clear();
+        let directory = Self::font_directory();
+        let Ok(entries) = std::fs::read_dir(directory) else { return; };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let supported = path.extension().and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("ttf") || value.eq_ignore_ascii_case("otf"))
+                .unwrap_or(false);
+            if !supported || !path.is_file() { continue; }
+            let name = path.file_stem().and_then(|value| value.to_str())
+                .unwrap_or("Imported font").to_owned();
+            self.available_fonts.push((name, path));
+        }
+        self.available_fonts.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    }
+
     fn initialize_font(&mut self, ctx: &egui::Context) {
         if self.font_initialized { return; }
         self.font_initialized = true;
+        self.refresh_available_fonts();
         if let Ok(path) = std::fs::read_to_string(Self::font_settings_path()) {
             let path = PathBuf::from(path.trim());
             if path.is_file() {
@@ -210,6 +231,28 @@ impl BdsStudioApp {
     fn font_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.heading("Typography");
         ui.label("Choose the application font or import your own TrueType/OpenType font.");
+        let options = self.available_fonts.clone();
+        let mut selected = self.active_font_path.clone();
+        egui::ComboBox::from_label("Font family")
+            .selected_text(self.active_font_name.clone())
+            .show_ui(ui, |ui| {
+                if ui.selectable_value(&mut selected, None, "Default").clicked() {}
+                for (name, path) in &options {
+                    ui.selectable_value(&mut selected, Some(path.clone()), name);
+                }
+            });
+        if selected != self.active_font_path {
+            self.active_font_path = selected;
+            self.active_font_name = self.active_font_path.as_ref()
+                .and_then(|path| path.file_stem()).and_then(|value| value.to_str())
+                .unwrap_or("Default").to_owned();
+            if let Some(path) = &self.active_font_path {
+                let _ = std::fs::write(Self::font_settings_path(), path.to_string_lossy().as_bytes());
+            } else {
+                let _ = std::fs::remove_file(Self::font_settings_path());
+            }
+            self.apply_selected_font(ctx);
+        }
         ui.horizontal(|ui| {
             if ui.button("Import font (.ttf / .otf)…").clicked() {
                 self.import_font(ctx);
@@ -219,6 +262,7 @@ impl BdsStudioApp {
                 self.active_font_name = "Default".to_owned();
                 let _ = std::fs::remove_file(Self::font_settings_path());
                 ctx.set_fonts(egui::FontDefinitions::default());
+                self.refresh_available_fonts();
                 self.font_status = Some("Using BDS Studio default font.".to_owned());
             }
         });
