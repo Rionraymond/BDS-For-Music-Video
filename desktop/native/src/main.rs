@@ -421,10 +421,17 @@ impl BdsStudioApp {
             let encoded = art.get("data_base64").and_then(|v| v.as_str()).unwrap_or("");
             if matches!(mime, "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/gif") {
                 if let Some(bytes) = Self::decode_base64(encoded) {
-                    if let Ok(decoded) = image::load_from_memory(&bytes) {
-                        let decoded = decoded.thumbnail(640, 640).to_rgba8();
-                        let (width, height) = decoded.dimensions();
-                        self.album_art_rgba = Some((width as usize, height as usize, decoded.into_raw()));
+                    let dimensions = image::ImageReader::new(std::io::Cursor::new(bytes.as_slice()))
+                        .with_guessed_format().ok().and_then(|reader| reader.into_dimensions().ok());
+                    if let Some((width, height)) = dimensions {
+                        let pixels = (width as u64).saturating_mul(height as u64);
+                        if width > 0 && height > 0 && width <= 12_000 && height <= 12_000 && pixels <= 40_000_000 {
+                            if let Ok(decoded) = image::load_from_memory(&bytes) {
+                                let decoded = decoded.thumbnail(640, 640).to_rgba8();
+                                let (width, height) = decoded.dimensions();
+                                self.album_art_rgba = Some((width as usize, height as usize, decoded.into_raw()));
+                            }
+                        }
                     }
                 }
             }
@@ -440,6 +447,9 @@ impl BdsStudioApp {
     }
 
     fn inspect_bds_file(&mut self, path: PathBuf) {
+        self.album_art_rgba = None;
+        self.album_art_texture = None;
+        self.embedded_lyrics = None;
         self.selected_file = path.display().to_string();
         self.selected_path = Some(path.clone());
         self.bds_inspection = None;
