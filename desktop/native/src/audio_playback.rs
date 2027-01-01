@@ -6,6 +6,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+const PLAYBACK_BUFFER_SECONDS: usize = 10;
+
+fn playback_queue_capacity(sample_rate: u32) -> usize {
+    (sample_rate as usize).saturating_mul(PLAYBACK_BUFFER_SECONDS)
+}
+
 struct SharedAudio {
     queue: VecDeque<[f32; 2]>,
     stopped: bool,
@@ -88,7 +94,7 @@ impl AudioPlayback {
         let channels = config.channels as usize;
 
         let shared = Arc::new(Mutex::new(SharedAudio {
-            queue: VecDeque::with_capacity(sample_rate as usize * 2),
+            queue: VecDeque::with_capacity(playback_queue_capacity(sample_rate)),
             stopped: false,
             paused: false,
             gain: 1.0,
@@ -171,7 +177,7 @@ impl AudioPlayback {
                     while offset < samples.len() {
                         let Ok(mut state) = producer_state.lock() else { return; };
                         if state.stopped { return; }
-                        let capacity = (sample_rate as usize * 3).saturating_sub(state.queue.len());
+                        let capacity = playback_queue_capacity(sample_rate).saturating_sub(state.queue.len());
                         if capacity == 0 {
                             drop(state);
                             thread::sleep(Duration::from_millis(5));
@@ -257,9 +263,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn playback_buffer_capacity_is_ten_seconds_at_common_sample_rates() {
+        assert_eq!(playback_queue_capacity(44_100), 441_000);
+        assert_eq!(playback_queue_capacity(48_000), 480_000);
+        assert_eq!(playback_queue_capacity(96_000), 960_000);
+    }
+
+    #[test]
     fn playback_state_queue_is_bounded_by_the_producer_policy() {
         let state = SharedAudio {
-            queue: VecDeque::with_capacity(48_000 * 2),
+            queue: VecDeque::with_capacity(playback_queue_capacity(48_000)),
             stopped: false,
             paused: false,
             gain: 1.0,
