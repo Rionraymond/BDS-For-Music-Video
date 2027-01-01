@@ -3,5 +3,6 @@ resolver = "2"
 members = [
     "audio/bds/rust",
     "core/av-sync",
+    "desktop/native",
 ]
 exclude = ["src-tauri"]
