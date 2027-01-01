@@ -104,6 +104,7 @@ struct BdsStudioApp {
     embedded_lyrics: Option<String>,
     video_file: Option<PathBuf>,
     video_inspection: Option<String>,
+    video_demux_summary: Option<String>,
     video_error: Option<String>,
 }
 
@@ -152,6 +153,7 @@ impl Default for BdsStudioApp {
             embedded_lyrics: None,
             video_file: None,
             video_inspection: None,
+            video_demux_summary: None,
             video_error: None,
         }
     }
@@ -849,6 +851,7 @@ impl eframe::App for BdsStudioApp {
                         if let Some(path) = rfd::FileDialog::new().add_filter("MP4 video", &["mp4", "m4v", "mov"]).pick_file() {
                             self.video_file = Some(path.clone());
                             self.video_inspection = None;
+                            self.video_demux_summary = None;
                             self.video_error = None;
                             let result = (|| -> Result<String, String> {
                                 let mut file = std::fs::File::open(&path).map_err(|e| format!("Cannot open video: {e}"))?;
@@ -870,6 +873,34 @@ impl eframe::App for BdsStudioApp {
                         }
                     }
                     if let Some(path) = &self.video_file { ui.label(path.display().to_string()); }
+                    if self.video_inspection.is_some() && ui.button("Build sample index for first video track").clicked() {
+                        let result = (|| -> Result<String, String> {
+                            let path = self.video_file.as_ref().ok_or("No MP4 file selected")?;
+                            let mut file = std::fs::File::open(path).map_err(|e| format!("Cannot open video: {e}"))?;
+                            let info = video_inspection::inspect_mp4(&mut file)?;
+                            let track = info.tracks.iter().find(|track| track.kind == "vide")
+                                .or_else(|| info.tracks.first())
+                                .ok_or("MP4 contains no indexed tracks")?;
+                            let track_id = track.track_id.ok_or("Selected MP4 track has no track ID")?;
+                            let table = mp4_demux::inspect_mp4_track_sample_table(&mut file, track_id)?;
+                            let sync_count = table.samples.iter().filter(|sample| sample.is_sync).count();
+                            let total_ticks = table.samples.last().map(|sample| sample.dts + sample.duration as u64).unwrap_or(0);
+                            let duration = total_ticks as f64 / table.timescale as f64;
+                            let first = table.samples.first().ok_or("Selected track has no samples")?;
+                            Ok(format!(
+                                "Sample index ready · track {} ({}) · codec {} · {} samples · {} sync samples · timescale {} Hz · {:.3} s · first sample: offset {}, {} bytes",
+                                table.track_id, table.handler, table.codec, table.samples.len(), sync_count,
+                                table.timescale, duration, first.offset, first.size
+                            ))
+                        })();
+                        self.video_demux_summary = Some(match result {
+                            Ok(summary) => summary,
+                            Err(error) => format!("Sample indexing failed: {error}"),
+                        });
+                    }
+                    if let Some(summary) = &self.video_demux_summary {
+                        ui.colored_label(egui::Color32::LIGHT_BLUE, summary);
+                    }
                     if let Some(info) = &self.video_inspection {
                         ui.colored_label(egui::Color32::LIGHT_GREEN, info);
                     }
