@@ -92,6 +92,9 @@ struct BdsStudioApp {
     converter_status: Option<String>,
     converter_receiver: Option<Receiver<Result<wav_conversion::ConversionReport, String>>>,
     converter_control: Option<Arc<wav_conversion::ConversionControl>>,
+    album_art_rgba: Option<(usize, usize, Vec<u8>)>,
+    album_art_texture: Option<egui::TextureHandle>,
+    embedded_lyrics: Option<String>,
 }
 
 impl Default for BdsStudioApp {
@@ -134,6 +137,9 @@ impl Default for BdsStudioApp {
             converter_status: None,
             converter_receiver: None,
             converter_control: None,
+            album_art_rgba: None,
+            album_art_texture: None,
+            embedded_lyrics: None,
         }
     }
 }
@@ -379,6 +385,60 @@ impl BdsStudioApp {
         }
     }
 
+    fn decode_base64(value: &str) -> Option<Vec<u8>> {
+        if value.is_empty() || value.len() % 4 != 0 || value.len() > 16 * 1024 * 1024 { return None; }
+        let mut output = Vec::with_capacity(value.len() / 4 * 3);
+        let mut chunk = [0u8; 4];
+        let mut count = 0usize;
+        for byte in value.bytes() {
+            let decoded = match byte {
+                b'A'..=b'Z' => byte - b'A',
+                b'a'..=b'z' => byte - b'a' + 26,
+                b'0'..=b'9' => byte - b'0' + 52,
+                b'+' => 62, b'/' => 63, b'=' => 64,
+                _ => return None,
+            };
+            chunk[count] = decoded;
+            count += 1;
+            if count == 4 {
+                if chunk[0] >= 64 || chunk[1] >= 64 || (chunk[2] == 64 && chunk[3] != 64) { return None; }
+                output.push((chunk[0] << 2) | (chunk[1] >> 4));
+                if chunk[2] != 64 {
+                    output.push((chunk[1] << 4) | (chunk[2] >> 2));
+                    if chunk[3] != 64 { output.push((chunk[2] << 6) | chunk[3]); }
+                }
+                count = 0;
+            }
+        }
+        Some(output)
+    }
+
+    fn load_embedded_metadata(&mut self, metadata: &serde_json::Value) {
+        self.album_art_rgba = None;
+        self.album_art_texture = None;
+        if let Some(art) = metadata.get("album_art") {
+            let mime = art.get("mime_type").and_then(|v| v.as_str()).unwrap_or("");
+            let encoded = art.get("data_base64").and_then(|v| v.as_str()).unwrap_or("");
+            if matches!(mime, "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/gif") {
+                if let Some(bytes) = Self::decode_base64(encoded) {
+                    if let Ok(decoded) = image::load_from_memory(&bytes) {
+                        let decoded = decoded.thumbnail(640, 640).to_rgba8();
+                        let (width, height) = decoded.dimensions();
+                        self.album_art_rgba = Some((width as usize, height as usize, decoded.into_raw()));
+                    }
+                }
+            }
+        }
+        let tags = metadata.get("source").and_then(|v| v.get("tags")).or_else(|| metadata.get("tags"));
+        let plain = metadata.get("lyrics_plain").or_else(|| metadata.get("lyrics"))
+            .and_then(|v| v.as_str())
+            .or_else(|| tags.and_then(|v| v.get("LYRICS")).and_then(|v| v.as_str()))
+            .or_else(|| tags.and_then(|v| v.get("UNSYNCEDLYRICS")).and_then(|v| v.as_str()));
+        let synced = metadata.get("lyrics_lrc").and_then(|v| v.as_str())
+            .or_else(|| tags.and_then(|v| v.get("LYRICS_LRC")).and_then(|v| v.as_str()));
+        self.embedded_lyrics = plain.or(synced).map(str::to_owned);
+    }
+
     fn inspect_bds_file(&mut self, path: PathBuf) {
         self.selected_file = path.display().to_string();
         self.selected_path = Some(path.clone());
@@ -390,6 +450,7 @@ impl BdsStudioApp {
                 .map_err(|error| format!("Cannot open BDS file: {error}"))?;
             let reader = bds_core::BdsStreamReader::new(file)
                 .map_err(|error| format!("BDS1 header/metadata validation failed: {error}"))?;
+            self.load_embedded_metadata(&reader.metadata);
             let header = reader.header;
             let profile = match header.profile() {
                 bds_core::Profile::Bds4 => "BDS4",
@@ -715,6 +776,22 @@ impl eframe::App for BdsStudioApp {
                     ui.label(&self.selected_file);
                     if let Some(info) = &self.bds_inspection { ui.colored_label(egui::Color32::LIGHT_GREEN, info); }
                     if let Some(error) = &self.inspection_error { ui.colored_label(egui::Color32::RED, error); }
+                    if let Some((width, height, rgba)) = &self.album_art_rgba {
+                        if self.album_art_texture.is_none() {
+                            let color_image = egui::ColorImage::from_rgba_unmultiplied([*width, *height], rgba);
+                            self.album_art_texture = Some(ui.ctx().load_texture("bds-album-art", color_image, egui::TextureOptions::LINEAR));
+                        }
+                    }
+                    if let Some(texture) = &self.album_art_texture {
+                        ui.add(egui::Image::new(texture).max_size(egui::vec2(240.0, 240.0)));
+                    }
+                    if let Some(lyrics) = &self.embedded_lyrics {
+                        ui.collapsing("Embedded lyrics", |ui| {
+                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                ui.label(egui::RichText::new(lyrics).text_style(egui::TextStyle::Body));
+                            });
+                        });
+                    }
                     if self.selected_path.is_some() {
                         ui.horizontal(|ui| {
                             if ui.button("Play").clicked() { self.start_playback(); }
