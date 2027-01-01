@@ -30,3 +30,10 @@ cargo build --release -p bds-video-native
 - First distribution: one portable Windows package containing the complete BDS Studio application and required runtime files.
 - Later distribution: one Windows installer.
 - No separate Converter, Player, and Video downloads.
+
+
+## Typography and custom fonts
+- Settings includes a typography section with a default-font option and a custom font import action.
+- Windows `.ttf` and `.otf` files are copied into `%APPDATA%/BDS Studio/fonts`; the selected font path is persisted in `%APPDATA%/BDS Studio/font-selection.txt`.
+- The selected font is applied to the egui proportional and monospace families, while the normal font fallback definitions remain available for missing glyphs.
+- The user-provided `zh-cn.ttf` was inspected: its internal family is `SDK_SC_Web`, style `Heavy`, full name `SDK_SC_Web Heavy`, with 33,553 mapped glyphs. It is intended to become a bundled BDS Studio built-in font. The current import feature lets the user load it locally; the binary still needs to be added to the repository and packaged before it can be selected as a built-in font on a clean installation.
