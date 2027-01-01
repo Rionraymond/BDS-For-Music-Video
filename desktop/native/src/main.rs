@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
@@ -65,6 +66,8 @@ struct BdsStudioApp {
     volume_db: f32,
     muted: bool,
     hardware_volume_available: bool,
+    bds_inspection: Option<String>,
+    inspection_error: Option<String>,
 }
 
 impl Default for BdsStudioApp {
@@ -88,6 +91,8 @@ impl Default for BdsStudioApp {
             volume_db: 0.0,
             muted: false,
             hardware_volume_available: false,
+            bds_inspection: None,
+            inspection_error: None,
         }
     }
 }
@@ -203,7 +208,7 @@ impl eframe::App for BdsStudioApp {
                     ui.label("Conversion workspace");
                     ui.separator();
                     ui.label("Planned pipeline: source selection → format inspection → BDS profile selection (BDS4 / BDS8 / BDS16 / Auto) → conversion → integrity verification.");
-                    ui.label("Audio engine source is present in the repository; native file selection and conversion job integration are not connected to this UI yet.");
+                    ui.label("The shared BDS Rust engine is linked. The first native integration step is BDS1 file selection and integrity inspection in Player; PCM source encoding is not wired yet.");
                     ui.add_space(8.0);
                     ui.weak("Status: integration foundation");
                 }
