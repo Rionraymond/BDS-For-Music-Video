@@ -1,0 +1,42 @@
+name: BDS Video Native Windows
+
+on:
+  push:
+    branches: [main, feature/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test native shell and bit-perfect policy
+        run: cargo test -p bds-video-native
+      - name: Build native portable executable
+        run: cargo build --release -p bds-video-native
+      - name: Assemble portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = "target/release/bds-video-native.exe"
+          if (!(Test-Path $exe)) { throw "Native executable missing: $exe" }
+          New-Item -ItemType Directory -Force -Path "dist-native/BDS-Video-Native" | Out-Null
+          Copy-Item $exe "dist-native/BDS-Video-Native/BDS-Video.exe"
+          @"
+          BDS Video Native - experimental development build
+
+          Run BDS-Video.exe directly. This package is not yet a qualified media player.
+          Bit-perfect policy checks are present, but device-level bit-perfect playback
+          and native video playback are not implemented yet.
+          "@ | Set-Content "dist-native/BDS-Video-Native/README.txt" -Encoding UTF8
+          Compress-Archive -Path "dist-native/BDS-Video-Native/*" -DestinationPath "dist-native/BDS-Video-Native.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BDS-Video-Native-Portable
+          path: dist-native/BDS-Video-Native.zip
+          if-no-files-found: error
+          retention-days: 30
