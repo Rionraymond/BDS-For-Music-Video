@@ -256,7 +256,7 @@ pub fn inspect_mp4_track_sample_table<R: Read + Seek>(
         let mut header = [0u8; 16];
         reader.read_exact(&mut header[..8]).map_err(|e| format!("Truncated MP4 atom header: {e}"))?;
         let size32 = u32::from_be_bytes(header[..4].try_into().unwrap()) as u64;
-        let kind = &header[4..8];
+        let kind: [u8; 4] = header[4..8].try_into().unwrap();
         let (header_size, size) = if size32 == 1 {
             reader.read_exact(&mut header[8..16]).map_err(|e| format!("Truncated extended MP4 atom header: {e}"))?;
             (16u64, u64::from_be_bytes(header[8..16].try_into().unwrap()))
@@ -268,7 +268,7 @@ pub fn inspect_mp4_track_sample_table<R: Read + Seek>(
         if size < header_size || size > file_len - offset {
             return Err("MP4 atom exceeds file bounds while locating moov".into());
         }
-        if kind == b"moov" {
+        if &kind == b"moov" {
             if size > 32 * 1024 * 1024 {
                 return Err("MP4 moov metadata exceeds the 32 MiB safety limit".into());
             }
