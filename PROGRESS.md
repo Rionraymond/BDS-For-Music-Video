@@ -76,3 +76,15 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The final checks for this checkpoint showed web CI, Rust workspace CI, and the native BDS Studio portable build passing. The separate BDS Video Tauri portable build failed because `src-tauri/icons/icon.ico` was missing; this was the only failed workflow in that checkpoint.
 - Fixed the Tauri build prerequisite in `.github/workflows/windows-desktop.yml`: the Windows job now generates a valid minimal ICO before invoking the Tauri build. This also covers the `--no-bundle` path, where Tauri's Windows resource compilation still requires the icon.
 - Fix commit: `79886875112de2f7314f25a511b1c4059f80ae57`. The push triggers a fresh run of the affected workflows; build success and artifact upload are still pending verification.
+
+
+## 2027-01-01 — Native Windows build recovery and audio-device discovery
+
+- Fixed the BDS Video Tauri Windows build by generating the required ICO resource before compilation.
+- Re-ran the three workflows on commit `6dd93c9d6c8bfb44c8d9c604ae43e534d725b433`: BDS Video CI passed (web and Rust jobs), BDS Studio Windows Portable passed, and BDS Video Windows Portable passed.
+- Confirmed uploaded artifacts:
+  - `BDS-Video-Portable-ZIP` and `BDS-Video-Portable-EXE`, run `53141589469`.
+  - `BDS-Studio-Portable`, run `53141589394`.
+- Began the next native Player milestone: added CPAL-based audio output-device enumeration to BDS Studio. It lists device names, marks the system default device, and displays reported channel counts, sample-rate ranges and sample formats. It refreshes at startup and manually.
+- Scope is intentionally limited to discovery. No stream is opened and no playback, resampling, software/hardware volume routing, WASAPI exclusive mode or bit-perfect output is claimed.
+- Validation of this new stage is pending the newly triggered Windows native build and Rust/web CI workflows.
