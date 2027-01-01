@@ -206,6 +206,12 @@ fn parse_track(trak: &[u8], wanted_id: u32, file_len: u64) -> Result<Option<Mp4S
     }
     if durations.len() != sizes.len() { return Err("stts and stsz sample counts do not match".into()); }
     if mapping[0].first_chunk != 1 { return Err("stsc must begin at chunk 1".into()); }
+    if mapping.last().unwrap().first_chunk as usize > chunks.len() {
+        return Err("stsc references a chunk beyond the chunk-offset table".into());
+    }
+    if sync.as_ref().and_then(|entries| entries.last()).copied().unwrap_or(0) as usize > sizes.len() {
+        return Err("stss references a sample beyond the sample-size table".into());
+    }
 
     let mut samples = Vec::with_capacity(sizes.len());
     let mut sample_index = 0usize;
@@ -251,6 +257,8 @@ pub fn inspect_mp4_track_sample_table<R: Read + Seek>(
     let file_len = reader.seek(SeekFrom::End(0))
         .map_err(|e| format!("Cannot inspect MP4 length: {e}"))?;
     let mut offset = 0u64;
+    let mut moov_payload: Option<Vec<u8>> = None;
+    let mut media_ranges: Vec<(u64, u64)> = Vec::new();
     while offset.checked_add(8).ok_or("MP4 scan offset overflow")? <= file_len {
         reader.seek(SeekFrom::Start(offset)).map_err(|e| format!("Cannot seek MP4 atom: {e}"))?;
         let mut header = [0u8; 16];
@@ -266,21 +274,35 @@ pub fn inspect_mp4_track_sample_table<R: Read + Seek>(
             (8u64, size32)
         };
         if size < header_size || size > file_len - offset {
-            return Err("MP4 atom exceeds file bounds while locating moov".into());
+            return Err("MP4 atom exceeds file bounds while locating media data".into());
         }
+        let atom_end = offset.checked_add(size).ok_or("MP4 atom end overflow")?;
         if &kind == b"moov" {
+            if moov_payload.is_some() { return Err("Multiple top-level moov atoms are unsupported".into()); }
             if size > 32 * 1024 * 1024 {
                 return Err("MP4 moov metadata exceeds the 32 MiB safety limit".into());
             }
             let payload_len = usize::try_from(size - header_size).map_err(|_| "MP4 moov size overflow")?;
             let mut moov = vec![0u8; payload_len];
             reader.read_exact(&mut moov).map_err(|e| format!("Cannot read MP4 moov metadata: {e}"))?;
-            return parse_track_sample_table(&moov, wanted_track_id, file_len);
+            moov_payload = Some(moov);
+        } else if &kind == b"mdat" {
+            let data_start = offset.checked_add(header_size).ok_or("mdat offset overflow")?;
+            media_ranges.push((data_start, atom_end));
         }
-        offset = offset.checked_add(size).ok_or("MP4 atom offset overflow")?;
+        offset = atom_end;
         if size == 0 { break; }
     }
-    Err("MP4 moov atom not found".into())
+    let moov = moov_payload.ok_or("MP4 moov atom not found")?;
+    let table = parse_track_sample_table(&moov, wanted_track_id, file_len)?;
+    if media_ranges.is_empty() { return Err("MP4 contains no media-data (mdat) atom".into()); }
+    for sample in &table.samples {
+        let end = sample.offset.checked_add(sample.size as u64).ok_or("Sample byte range overflow")?;
+        if !media_ranges.iter().any(|(start, limit)| sample.offset >= *start && end <= *limit) {
+            return Err(format!("MP4 sample {} does not lie within an mdat payload", sample.index));
+        }
+    }
+    Ok(table)
 }
 
 /// Reads one indexed sample on demand. The caller controls scheduling and buffering;
