@@ -314,6 +314,7 @@ mod tests {
             paused: false,
             gain: 1.0,
             finished: false,
+            rendered_frames: 0,
             error: None,
         };
         assert!(state.queue.is_empty());
@@ -328,6 +329,7 @@ mod tests {
             paused: false,
             gain: 0.5,
             finished: false,
+            rendered_frames: 0,
             error: None,
         };
         let mut output = [0.0f32; 2];
@@ -345,6 +347,7 @@ mod tests {
             paused: true,
             gain: 1.0,
             finished: false,
+            rendered_frames: 0,
             error: None,
         };
         let mut output = [1.0f32; 2];
