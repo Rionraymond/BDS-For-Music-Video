@@ -110,3 +110,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - CI dependency repair: Ubuntu Rust jobs now install `pkg-config` and `libasound2-dev` for CPAL's ALSA build dependency. The Rust job on run `53144578605` passed after this change; web and Windows reruns were still running at the time of the next checkpoint.
 - Current limitations: no seek, queue/playlist, gapless playback, resampling, alternate output sample-format conversion, output-device selection, WASAPI exclusive mode, DAC hardware-volume detection, or captured-output verification. Physical Windows audio playback and long-duration stress testing remain required.
 - CI for the new native playback code is pending final verification. A passing build will establish compile/test status only, not successful sound output on the user's device.
+
+
+## 2027-01-01 — Autonomous integration audit and current release gate
+
+- Audited the open GitHub issue and pull-request queues; no open issues or pull requests were returned for this repository at the time of inspection.
+- Reconciled the native README with the actual CPAL implementation: playback now supports F32/I16/U16 shared-mode output, exact source-rate matching, background streaming decode, bounded buffering, pre-buffering, transport controls and software gain/mute.
+- Confirmed current CI on commit `41141d33e3cdbcc7927063cffdcfb61acae87231`: Rust workspace tests passed and web tests/build passed in run `53145515150`. Native Windows build and the separate Tauri Windows package were still compiling when this audit was recorded; no release artifact is claimed from those in-progress jobs.
+- Confirmed that `BdsStreamEncoder` exists and emits incremental payload chunks, but the native application does not yet expose a complete WAV/FLAC-to-BDS conversion workflow. Do not label Converter complete.
+- Release gate remains blocked on native conversion integration, physical-device playback validation, Windows output-path qualification, video demux/decode/A/V synchronization, and integrated real-media regression tests. The portable ZIP currently identifies itself as an experimental development build; preserve that qualification until these gates pass.
+- Next engineering sequence: finish latest Windows CI, implement a bounded-memory PCM/WAV conversion workflow using the existing streaming encoder, add cancellation/error-safe output finalization and end-to-end fixtures, then advance the video engine. FLAC input must not be advertised until an actual decoder is integrated and tested.
