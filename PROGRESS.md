@@ -183,3 +183,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Queue capacity is calculated from the actual sample rate (for example, 480,000 stereo frames at 48 kHz), with saturating arithmetic to avoid integer overflow.
 - Kept the approximately 250 ms startup pre-buffer separate: it controls initial start latency, while the 10-second queue is the maximum decoded audio held ahead during playback.
 - Added unit coverage for 44.1, 48 and 96 kHz queue capacities. CI must pass before this change is considered verified.
+
+
+## 2027-01-01 — Continuous FLAC conversion progress
+
+- Changed the native FLAC conversion progress model to one two-pass total: FLAC decode contributes the first half and BDS streaming encode contributes the second half.
+- Removed the progress reset between phases, so the UI can advance continuously rather than jumping back to zero.
+- Added an integration assertion that a completed 4,096-frame FLAC conversion reports 8,192/8,192 work units.
+- The shared conversion control now initializes its total only once, preserving the two-pass total when the decoded temporary WAV enters the common encoder.
+- Validation is pending on the new GitHub Actions run. Embedded FLAC PICTURE-block artwork extraction is still not implemented in the native converter; the browser FLAC metadata parser already supports it. Do not mark native artwork support complete until an actual native parser and fixture test exist.
