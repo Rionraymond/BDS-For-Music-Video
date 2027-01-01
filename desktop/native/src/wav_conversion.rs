@@ -13,7 +13,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
 
 const BLOCK_FRAMES: usize = 4096;
 
@@ -101,6 +100,7 @@ fn convert_float_samples<R: Read + Seek>(
     encoder: &mut BdsStreamEncoder,
     output: &mut File,
     expected_frames: u64,
+    control: &ConversionControl,
 ) -> Result<(), String> {
     let mut samples = reader.samples::<f32>();
     let mut left = Vec::with_capacity(BLOCK_FRAMES);
@@ -108,6 +108,7 @@ fn convert_float_samples<R: Read + Seek>(
     let mut frames = 0u64;
 
     loop {
+        if control.is_cancelled() { return Err("Conversion cancelled by user".to_owned()); }
         left.clear();
         right.clear();
         for _ in 0..BLOCK_FRAMES {
@@ -124,6 +125,7 @@ fn convert_float_samples<R: Read + Seek>(
         }
         if left.is_empty() { break; }
         frames += left.len() as u64;
+        control.add_processed(left.len() as u64);
         write_pcm_block(encoder, output, &left, &right)?;
     }
     if frames != expected_frames {
