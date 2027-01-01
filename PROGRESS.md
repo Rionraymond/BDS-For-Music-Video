@@ -59,11 +59,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Inspected the supplied `zh-cn.ttf`: internal family `SDK_SC_Web`, style `Heavy`, full name `SDK_SC_Web Heavy`, 33,553 mapped glyphs. This is the planned built-in font candidate.
 - Limitation: the custom import path is implemented, but the actual font binary is not yet bundled in the repository/package. It must be committed as an asset before clean installations can select it as a built-in font.
 
- 
+
 ## 2027-01-01 — BDS embedded lyrics support
 - Added a lyrics panel to the browser BDS Player with plain-text, line-synchronized (LRC), and word-timed display modes.
-- Reads lyrics from extensible BDS1 JSON metadata without changing the 44-byte header, payload layout, CRC scope, or .bds extension.
-- Canonical metadata fields: lyrics.plain; lyrics.synced (LRC text or timestamp/text rows); lyrics.word_timed.lines with per-word start/end timestamps. Also accepts top-level lyrics_plain, lyrics_lrc, and lyrics_word_timed aliases.
+- Reads lyrics from extensible BDS1 JSON metadata without changing the 44-byte header, payload layout, CRC scope, or `.bds` extension.
+- Canonical metadata fields: `lyrics.plain`; `lyrics.synced` (LRC text or timestamp/text rows); `lyrics.word_timed.lines` with per-word start/end timestamps. Also accepts top-level `lyrics_plain`, `lyrics_lrc`, and `lyrics_word_timed` aliases.
 - Timed and word-timed lines follow the player's playback clock. Missing lyrics show an explicit empty state.
 - Corrected the Rust crate README metadata limit from 1 MiB to 16 MiB to match MAX_METADATA_SIZE in the BDS1 parser/writer.
 - This adds lyrics display/reading support in the browser player. Native egui player remains a decoder preview and does not yet have full audio playback or lyric rendering.
@@ -73,4 +73,6 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Extracted lyric parsing and normalization into a pure browser module, with dedicated tests for LRC sorting, repeated timestamps, word timing, metadata aliases and malformed timestamps.
 - Reduced playback-time DOM work: the lyrics panel now updates only when the active line or word changes, avoiding repeated DOM rebuilds and scrolling on every audio buffer callback.
 - Fixed Tauri's Windows frontend asset path. Vite runs from `web/` and outputs `web/dist`, so `frontendDist` now points to `../web/dist` from `src-tauri/`.
-- Previous checkpoint on lyrics implementation: Rust and web CI passed, and native BDS Studio portable build passed. The legacy Tauri workflow failed because it looked for `repo/dist`; the corrected path now needs a fresh build verification.
+- The final checks for this checkpoint showed web CI, Rust workspace CI, and the native BDS Studio portable build passing. The separate BDS Video Tauri portable build failed because `src-tauri/icons/icon.ico` was missing; this was the only failed workflow in that checkpoint.
+- Fixed the Tauri build prerequisite in `.github/workflows/windows-desktop.yml`: the Windows job now generates a valid minimal ICO before invoking the Tauri build. This also covers the `--no-bundle` path, where Tauri's Windows resource compilation still requires the icon.
+- Fix commit: `79886875112de2f7314f25a511b1c4059f80ae57`. The push triggers a fresh run of the affected workflows; build success and artifact upload are still pending verification.
