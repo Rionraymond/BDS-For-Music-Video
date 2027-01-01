@@ -379,7 +379,7 @@ impl BdsStudioApp {
         self.stop_playback();
         match audio_playback::AudioPlayback::start(&path) {
             Ok(player) => {
-                self.playback_status = Some(format!("Playing through the default output at {} Hz · shared mode · PCM F32", player.sample_rate()));
+                self.playback_status = Some(format!("Playing through the default output at {} Hz · shared mode · PCM output", player.sample_rate()));
                 self.playback = Some(player);
             }
             Err(error) => self.playback_status = Some(error),
@@ -596,7 +596,7 @@ impl eframe::App for BdsStudioApp {
                     }
                     if let Some(status) = &self.playback_status { ui.label(status); }
                     if let Some(summary) = &self.decode_preview { ui.colored_label(egui::Color32::LIGHT_GREEN, summary); }
-                    ui.label("BDS playback uses the default shared-mode CPAL output stream. Current backend requires an F32 output format at the source sample rate; no resampling or bit-perfect output.");
+                    ui.label("BDS playback uses the default shared-mode CPAL output stream. Current backend requires a supported F32/I16/U16 output format at the source sample rate; no resampling or bit-perfect output.");
                     ui.add_space(12.0);
                     self.output_settings(ui);
                 }
