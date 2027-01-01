@@ -24,7 +24,7 @@ The workspaces share one application shell and common services, while their code
 - There is no device selector, resampler, seek, queue/playlist, gapless playback, WASAPI exclusive mode, hardware-volume control or captured-output verification. Playback has not yet been qualified on physical Windows devices.
 
 ## Important limitations
-The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Conversion job cancellation/queueing, broad source-format support (including FLAC), device selection, Windows WASAPI exclusive mode, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
+The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Conversion queueing, broader source-format support (including DSF/DSD and multichannel audio), artwork extraction, device selection, Windows WASAPI exclusive mode, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
 
 ## Build
 ```powershell
