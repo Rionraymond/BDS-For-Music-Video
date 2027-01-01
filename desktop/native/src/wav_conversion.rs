@@ -31,7 +31,7 @@ impl ConversionControl {
         (self.processed_frames.load(Ordering::Acquire), self.total_frames.load(Ordering::Acquire))
     }
     pub fn is_cancelled(&self) -> bool { self.cancelled.load(Ordering::Acquire) }
-    fn set_total(&self, total: u64) { self.total_frames.store(total, Ordering::Release); }
+    fn set_total(&self, total: u64) { let _ = self.total_frames.compare_exchange(0, total, Ordering::AcqRel, Ordering::Acquire); }
     fn add_processed(&self, frames: u64) { self.processed_frames.fetch_add(frames, Ordering::AcqRel); }
     fn reset_progress(&self) { self.processed_frames.store(0, Ordering::Release); }
 }
@@ -158,7 +158,7 @@ pub fn convert_flac_to_bds_controlled(
     }
     let frames = info.samples.ok_or_else(|| "FLAC has no declared total sample count".to_owned())?;
     if frames == 0 { return Err("FLAC source contains no audio frames".to_owned()); }
-    control.set_total(frames);
+    control.set_total(frames.saturating_mul(2));
     if control.is_cancelled() { return Err("Conversion cancelled by user".to_owned()); }
 
     let mut tags = serde_json::Map::new();
@@ -231,7 +231,6 @@ pub fn convert_flac_to_bds_controlled(
         return Err("Conversion cancelled by user".to_owned());
     }
 
-    control.reset_progress();
     let original_name = input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.flac");
     let result = convert_wav_to_bds_with_source_metadata(
         &decoded_wav,
