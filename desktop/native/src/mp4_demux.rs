@@ -282,7 +282,7 @@ mod tests {
         let mut avc1 = vec![0u8; 8]; avc1[4..8].copy_from_slice(&1u32.to_be_bytes());
         stsd.extend(atom(b"avc1", &avc1));
         let stts = fullbox(1, &entry(&[3, 1000]));
-        let stsc = fullbox(1, &entry(&[1, 2, 1]));
+        let stsc = fullbox(2, &entry(&[1, 2, 1, 2, 1, 1]));
         let mut stsz = vec![0,0,0,0]; stsz.extend_from_slice(&0u32.to_be_bytes()); stsz.extend_from_slice(&3u32.to_be_bytes()); stsz.extend(entry(&[2,3,4]));
         let stco = fullbox(2, &entry(&[100, 200]));
         let stss = fullbox(1, &entry(&[1]));
