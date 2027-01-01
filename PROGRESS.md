@@ -211,3 +211,15 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added defensive Base64 decoding and tests for valid/invalid input and lyrics extraction.
 - AVIF remains accepted by the FLAC metadata parser/browser helper but is not decoded by the native Player yet.
 - Validation is pending on GitHub Actions for commit `afedfcbb`; no native UI runtime or real music listening test has been performed in this environment.
+
+## 2027-01-01 — Native Player metadata rendering and audio-clock foundation
+
+- Corrected the FLAC artwork integration fixture expectation: FFmpeg emits the fixture PICTURE block with picture type 0 (Other), not type 3 (Front Cover). The parser still prefers type 3 whenever a real front-cover block exists. The correction is in commit `ab799b93`.
+- Added native image decoding and display for embedded PNG, JPEG, WebP and GIF album artwork. The UI downsizes decoded artwork to at most 640×640. AVIF remains unsupported by the native image decoder.
+- Added dimension checks before full image decode: maximum 12,000 pixels per side and 40 million total pixels, in addition to the existing bounded Base64 payload.
+- Added native embedded lyrics display for plain text and LRC-style text carried by top-level metadata or common Vorbis comment keys.
+- Added tests for Base64 validation, lyrics extraction and playback rendered-frame clock behavior.
+- Added an audio-master position primitive based on frames rendered by the CPAL callback. It advances across underruns as output silence and freezes while paused. It is a foundation only; the native video presentation scheduler is not yet wired to it.
+- Relevant commits: `cdc50c82` (image dependency), `0ae62cb4` (artwork/lyrics UI), `afedfcbb` (tests), `82afcf0f` (image dimension safety), `056124b8` and `a5690845` (audio clock and test initialization), `112c8def` (clock conversion test helper), `ee312052` (documentation).
+- Validation status at this checkpoint: Rust/web workflow run 150 on `a94f3bc5` completed successfully. Native Windows run 122 was still building the executable; later runs for `82afcf0f`, `056124b8`, and newer commits were still in progress. Do not mark the latest native implementation fully validated until Windows portable CI completes.
+- No actual user FLAC music file or physical Windows audio device was available for listening qualification. BDS16 real-music quality remains unqualified.
