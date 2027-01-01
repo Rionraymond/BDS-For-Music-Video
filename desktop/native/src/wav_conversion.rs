@@ -571,6 +571,67 @@ mod tests {
         fs::remove_file(output).unwrap();
     }
 
+
+    #[test]
+    fn converts_stereo_flac_with_vorbis_tags_and_round_trips_bds() {
+        use std::process::Command;
+        let wav = unique_path("wav");
+        let flac = unique_path("flac");
+        let output = unique_path("bds");
+        let spec = WavSpec {
+            channels: 2,
+            sample_rate: 48_000,
+            bits_per_sample: 16,
+            sample_format: SampleFormat::Int,
+        };
+        {
+            let mut writer = WavWriter::create(&wav, spec).unwrap();
+            for frame in 0..4096i32 {
+                let left = ((frame as f64 * 0.021).sin() * 24_000.0) as i16;
+                let right = ((frame as f64 * 0.037).cos() * 21_000.0) as i16;
+                writer.write_sample(left).unwrap();
+                writer.write_sample(right).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+        let encoded = Command::new("ffmpeg")
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+            .arg(&wav)
+            .args(["-c:a", "flac", "-metadata", "title=BDS Native FLAC Fixture",
+                   "-metadata", "artist=Automated Test", "-metadata", "genre=Test"])
+            .arg(&flac)
+            .status()
+            .expect("FFmpeg must be installed in the native CI job");
+        assert!(encoded.success(), "FFmpeg failed to generate FLAC fixture");
+
+        let control = ConversionControl::new();
+        let report = convert_flac_to_bds_controlled(
+            &flac, &output, Profile::Bds8, 24, &control,
+        ).expect("native FLAC conversion should succeed");
+        assert_eq!(report.frame_count, 4096);
+        assert_eq!(report.sample_rate, 48_000);
+        let bytes = fs::read(&output).unwrap();
+        let parsed = bds_core::parse_bds(&bytes).unwrap();
+        assert_eq!(parsed.header.frame_count, 4096);
+        assert_eq!(parsed.header.osr, 64);
+        assert_eq!(parsed.metadata["source"]["container"], "FLAC");
+        assert_eq!(parsed.metadata["source"]["file_name"],
+                   flac.file_name().unwrap().to_str().unwrap());
+        assert_eq!(parsed.metadata["source"]["tags"]["TITLE"], "BDS Native FLAC Fixture");
+        assert_eq!(parsed.metadata["source"]["tags"]["ARTIST"], "Automated Test");
+        assert_eq!(parsed.metadata["source"]["tags"]["GENRE"], "Test");
+
+        let mut decoder = bds_core::decoder::BdsStreamDecoder::new(std::io::Cursor::new(bytes))
+            .expect("BDS decoder must accept converted FLAC");
+        let mut decoded_frames = 0u64;
+        while let Some(block) = decoder.read_next_block(511).unwrap() {
+            assert!(block.left.iter().chain(&block.right).all(|sample| sample.is_finite()));
+            decoded_frames += block.left.len() as u64;
+        }
+        assert_eq!(decoded_frames, 4096);
+        for path in [&wav, &flac, &output] { remove_if_exists(path); }
+    }
+
     #[test]
     fn cancellation_before_conversion_does_not_create_output() {
         let input = unique_path("wav");
