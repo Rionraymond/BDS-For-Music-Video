@@ -67,3 +67,10 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Timed and word-timed lines follow the player's playback clock. Missing lyrics show an explicit empty state.
 - Corrected the Rust crate README metadata limit from 1 MiB to 16 MiB to match MAX_METADATA_SIZE in the BDS1 parser/writer.
 - This adds lyrics display/reading support in the browser player. Native egui player remains a decoder preview and does not yet have full audio playback or lyric rendering.
+
+
+## 2027-01-01 — Lyrics parser hardening and Windows build repair
+- Extracted lyric parsing and normalization into a pure browser module, with dedicated tests for LRC sorting, repeated timestamps, word timing, metadata aliases and malformed timestamps.
+- Reduced playback-time DOM work: the lyrics panel now updates only when the active line or word changes, avoiding repeated DOM rebuilds and scrolling on every audio buffer callback.
+- Fixed Tauri's Windows frontend asset path. Vite runs from `web/` and outputs `web/dist`, so `frontendDist` now points to `../web/dist` from `src-tauri/`.
+- Previous checkpoint on lyrics implementation: Rust and web CI passed, and native BDS Studio portable build passed. The legacy Tauri workflow failed because it looked for `repo/dist`; the corrected path now needs a fresh build verification.
