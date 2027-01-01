@@ -9,6 +9,8 @@ use std::time::Duration;
 struct SharedAudio {
     queue: VecDeque<[f32; 2]>,
     stopped: bool,
+    paused: bool,
+    gain: f32,
     finished: bool,
     error: Option<String>,
 }
@@ -49,6 +51,8 @@ impl AudioPlayback {
         let shared = Arc::new(Mutex::new(SharedAudio {
             queue: VecDeque::with_capacity(sample_rate as usize * 2),
             stopped: false,
+            paused: false,
+            gain: 1.0,
             finished: false,
             error: None,
         }));
@@ -61,12 +65,18 @@ impl AudioPlayback {
                     return;
                 };
                 for frame in output.chunks_mut(channels) {
+                    if state.paused {
+                        frame.fill(0.0);
+                        continue;
+                    }
                     let sample = state.queue.pop_front().unwrap_or([0.0, 0.0]);
+                    let left = sample[0] * state.gain;
+                    let right = sample[1] * state.gain;
                     if channels == 1 {
-                        frame[0] = (sample[0] + sample[1]) * 0.5;
+                        frame[0] = (left + right) * 0.5;
                     } else {
-                        frame[0] = sample[0];
-                        frame[1] = sample[1];
+                        frame[0] = left;
+                        frame[1] = right;
                         for channel in frame.iter_mut().skip(2) {
                             *channel = 0.0;
                         }
@@ -138,6 +148,18 @@ impl AudioPlayback {
 
     pub fn sample_rate(&self) -> u32 { self.sample_rate }
 
+    pub fn set_paused(&self, paused: bool) {
+        if let Ok(mut state) = self.shared.lock() { state.paused = paused; }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.shared.lock().map(|state| state.paused).unwrap_or(false)
+    }
+
+    pub fn set_gain(&self, gain: f32) {
+        if let Ok(mut state) = self.shared.lock() { state.gain = gain.clamp(0.0, 1.0); }
+    }
+
     pub fn stop(&mut self) {
         if let Ok(mut state) = self.shared.lock() {
             state.stopped = true;
@@ -160,6 +182,8 @@ mod tests {
         let state = SharedAudio {
             queue: VecDeque::with_capacity(48_000 * 2),
             stopped: false,
+            paused: false,
+            gain: 1.0,
             finished: false,
             error: None,
         };
