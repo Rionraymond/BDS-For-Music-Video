@@ -120,3 +120,14 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Confirmed that `BdsStreamEncoder` exists and emits incremental payload chunks, but the native application does not yet expose a complete WAV/FLAC-to-BDS conversion workflow. Do not label Converter complete.
 - Release gate remains blocked on native conversion integration, physical-device playback validation, Windows output-path qualification, video demux/decode/A/V synchronization, and integrated real-media regression tests. The portable ZIP currently identifies itself as an experimental development build; preserve that qualification until these gates pass.
 - Next engineering sequence: finish latest Windows CI, implement a bounded-memory PCM/WAV conversion workflow using the existing streaming encoder, add cancellation/error-safe output finalization and end-to-end fixtures, then advance the video engine. FLAC input must not be advertised until an actual decoder is integrated and tested.
+
+## 2027-01-01 — First native WAV converter integration
+
+- Added a bounded-memory stereo WAV → BDS1 converter using `BdsStreamEncoder`; PCM is processed in 4,096-frame blocks and payload is streamed to a temporary output file.
+- Supported source input: integer PCM 16/24/32-bit and IEEE float32 stereo WAV. Unsupported channel counts/bit depths are rejected explicitly. Float samples outside [-1, 1] and non-finite samples are rejected rather than clipped.
+- Added selectable BDS4/BDS8/BDS16 profiles and 16/24-bit BDS output in the native Converter workspace. Conversion runs on a background thread so the UI remains responsive.
+- Finalization patches both the finalized 44-byte BDS1 header and updated JSON metadata, appends the final Radix-3 tail, and validates the payload through the encoder's internal length/CRC accounting.
+- Output is written to a temporary file first. When replacing an existing destination, the old file is moved to a backup and restored if the final rename fails.
+- Added an integration test that generates a stereo PCM WAV fixture, converts it, and verifies the resulting BDS1 container, profile geometry, metadata and CRC using `parse_bds`.
+- Not supported yet: FLAC/DSF input in this native workspace, multi-channel audio, conversion cancellation/queueing, real-music quality qualification, and progress percentage. This is a first converter milestone, not a complete format-agnostic converter.
+- CI is required to qualify this commit; Windows Actions runs are being tracked before any release claim.
