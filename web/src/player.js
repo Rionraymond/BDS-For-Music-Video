@@ -123,7 +123,6 @@ function setLyrics(metadata) {
 }
 
 function renderLyrics(seconds) {
-  lyricsContent.replaceChildren();
   const empty = document.createElement("p");
   empty.className = "lyrics-empty";
   if (!currentLyrics.plain && !currentLyrics.synced.length && !currentLyrics.words.length) {
@@ -131,6 +130,7 @@ function renderLyrics(seconds) {
     renderedLyricsKey = "empty";
     renderedLyricsLine = -1;
     empty.textContent = "No lyrics found in this BDS file's metadata.";
+    lyricsContent.replaceChildren();
     lyricsContent.append(empty);
     return;
   }
@@ -142,6 +142,7 @@ function renderLyrics(seconds) {
     const pre = document.createElement("pre");
     pre.className = "lyrics-plain";
     pre.textContent = currentLyrics.plain || "Plain lyrics are not embedded.";
+    lyricsContent.replaceChildren();
     lyricsContent.append(pre);
     return;
   }
@@ -185,6 +186,7 @@ function renderLyrics(seconds) {
     }
     list.append(row);
   });
+  lyricsContent.replaceChildren();
   lyricsContent.append(list);
   const active = shouldScroll ? list.querySelector(".current") : null;
   if (active) active.scrollIntoView({ block: "nearest", behavior: "smooth" });
