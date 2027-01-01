@@ -33,8 +33,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build portable Windows executable (no installer)
-        working-directory: web
-        run: npm run desktop:build -- --no-bundle
+        run: npx --prefix web tauri build --no-bundle
 
       - name: Assemble portable package
         shell: pwsh
