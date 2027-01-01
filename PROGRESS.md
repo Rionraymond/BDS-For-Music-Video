@@ -264,3 +264,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added unit fixtures covering chunk mapping, DTS expansion, sync flags, lazy reads and inconsistent timing/sample-size tables.
 - Scope is sample indexing only. Codec configuration parsing, packet decode, fragmented MP4 (moof/traf), edit-list timestamp offsets, composition-time offsets (ctts), and playback scheduling are not implemented yet.
 - CI validation is pending for the new parser; do not treat the demuxer as release-qualified until Windows and Rust test workflows pass and real MP4 files are exercised.
+
+
+## 2027-01-01 — MP4 sample-index preview in BDS Studio
+
+- Added file-level MP4 sample-table discovery: the reader scans top-level atoms, loads only the bounded moov atom, and indexes a requested track without reading the complete media file.
+- Connected the Video workspace to a first-video-track sample-index action. It reports track ID/handler, codec FourCC, sample count, sync-sample count, media timescale, duration and first sample byte range.
+- The sample index is bounded to two million samples to limit metadata memory growth. Individual sample reads remain lazy and capped at 512 MiB.
+- The displayed timing is decode-time (DTS) only. Composition offsets (ctts), edit-list offsets, fragmented MP4, codec configuration parsing, actual packet decode and rendering remain unsupported; do not use this index as a presentation timeline yet.
+- A fixture initially had an invalid stsc mapping (two samples per chunk across both chunks while stsz declared only three samples). The test fixture was corrected to describe two samples in chunk 1 and one in chunk 2; parser rejection of inconsistent mapping remains intentional.
+- Latest validation runs are pending. The first Rust run exposed only this invalid fixture; the corrected fixture and UI integration are being re-tested on the latest main commit.
