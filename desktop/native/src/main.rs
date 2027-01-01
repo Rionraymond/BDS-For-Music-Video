@@ -3,9 +3,12 @@
 use eframe::egui;
 use std::path::PathBuf;
 use std::io::Cursor;
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
 
 mod audio_devices;
 mod audio_playback;
+mod wav_conversion;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
@@ -84,6 +87,10 @@ struct BdsStudioApp {
     output_device_status: Option<String>,
     playback: Option<audio_playback::AudioPlayback>,
     playback_status: Option<String>,
+    converter_profile: bds_core::Profile,
+    converter_bit_depth: u8,
+    converter_status: Option<String>,
+    converter_receiver: Option<Receiver<Result<wav_conversion::ConversionReport, String>>>,
 }
 
 impl Default for BdsStudioApp {
@@ -121,6 +128,10 @@ impl Default for BdsStudioApp {
             output_device_status: None,
             playback: None,
             playback_status: None,
+            converter_profile: bds_core::Profile::Bds8,
+            converter_bit_depth: 24,
+            converter_status: None,
+            converter_receiver: None,
         }
     }
 }
@@ -283,6 +294,66 @@ impl BdsStudioApp {
         ui.label(format!("Selected font: {}", self.active_font_name));
         if let Some(status) = &self.font_status { ui.weak(status); }
         ui.weak("Imported fonts are copied to %APPDATA%/BDS Studio/fonts and remembered between launches. The bundled SDK_SC_Web Heavy font will be added to the built-in font list in a later portable build.");
+    }
+
+    fn start_wav_conversion(&mut self) {
+        if self.converter_receiver.is_some() {
+            self.converter_status = Some("A conversion job is already running.".to_owned());
+            return;
+        }
+        let Some(input_path) = rfd::FileDialog::new()
+            .add_filter("PCM WAV audio", &["wav", "wave"])
+            .pick_file() else { return; };
+        let suggested_name = input_path.file_stem()
+            .and_then(|name| name.to_str())
+            .map(|name| format!("{name}.bds"))
+            .unwrap_or_else(|| "converted.bds".to_owned());
+        let Some(output_path) = rfd::FileDialog::new()
+            .add_filter("BDS audio", &["bds"])
+            .set_file_name(&suggested_name)
+            .save_file() else { return; };
+
+        let profile = self.converter_profile;
+        let bit_depth = self.converter_bit_depth;
+        let (sender, receiver) = mpsc::channel();
+        self.converter_receiver = Some(receiver);
+        self.converter_status = Some(format!("Preparing {} → BDS conversion…", input_path.display()));
+        thread::spawn(move || {
+            let result = wav_conversion::convert_wav_to_bds(
+                &input_path, &output_path, profile, bit_depth,
+            );
+            let _ = sender.send(result);
+        });
+    }
+
+    fn refresh_converter_status(&mut self) {
+        let received = match self.converter_receiver.as_ref() {
+            Some(receiver) => match receiver.try_recv() {
+                Ok(result) => Some(Some(result)),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Some(None),
+            },
+            None => None,
+        };
+        if let Some(received) = received {
+            self.converter_receiver = None;
+            self.converter_status = Some(match received {
+                Some(Ok(report)) => format!(
+                    "Conversion complete · {} · {} Hz · {}-bit output · {} · {:.2} MiB",
+                    report.output_path.display(),
+                    report.sample_rate,
+                    report.output_bit_depth,
+                    match report.profile {
+                        bds_core::Profile::Bds4 => "BDS4",
+                        bds_core::Profile::Bds8 => "BDS8",
+                        bds_core::Profile::Bds16 => "BDS16",
+                    },
+                    report.output_bytes as f64 / (1024.0 * 1024.0)
+                ),
+                Some(Err(error)) => format!("Conversion failed: {error}"),
+                None => "Conversion worker stopped unexpectedly.".to_owned(),
+            });
+        }
     }
 
     fn choose_bds_file(&mut self) {
@@ -457,14 +528,14 @@ impl BdsStudioApp {
                 });
             }
         }
-        ui.weak("Discovery only: listing a device and its reported formats does not open an audio stream or prove exclusive/bit-perfect output.");
+        ui.weak("Device listing is informational. Playback currently uses the default device in shared mode; listing does not prove exclusive/bit-perfect output.");
     }
 
     fn output_settings(&mut self, ui: &mut egui::Ui) {
         self.audio_device_settings(ui);
         ui.separator();
         ui.heading("Audio output policy");
-        ui.label("Output policy preview. The current CPAL shared-mode F32 backend is not bit-perfect; hardware-volume routing and DAC capability are not implemented.");
+        ui.label("Output policy preview. The CPAL shared-mode F32/I16/U16 backend is not bit-perfect; hardware-volume routing and DAC capability are not implemented.");
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.policy.volume_path, VolumePath::Hardware, "Hardware volume · unverified");
             ui.selectable_value(&mut self.policy.volume_path, VolumePath::Software, "Software · compatibility");
@@ -522,6 +593,8 @@ impl eframe::App for BdsStudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.initialize_font(ctx);
         self.refresh_playback_status();
+        self.refresh_converter_status();
+        if self.converter_receiver.is_some() { ctx.request_repaint_after(std::time::Duration::from_millis(100)); }
         if !self.audio_devices_initialized {
             self.refresh_output_devices();
             self.audio_devices_initialized = true;
@@ -571,9 +644,41 @@ impl eframe::App for BdsStudioApp {
                     ui.label("Conversion workspace");
                     ui.separator();
                     ui.label("Planned pipeline: source selection → format inspection → BDS profile selection (BDS4 / BDS8 / BDS16 / Auto) → conversion → integrity verification.");
-                    ui.label("The shared BDS Rust engine is linked, but native PCM-to-BDS conversion is not wired into this workspace yet. The BDS streaming encoder is available for the next integration stage.");
+                    ui.label("Convert stereo PCM WAV into the existing BDS1 .bds container using bounded-memory streaming. FLAC, multichannel WAV and other source formats are not supported by this first native converter.");
+                    ui.horizontal(|ui| {
+                        ui.label("Profile:");
+                        egui::ComboBox::from_id_salt("converter_profile")
+                            .selected_text(match self.converter_profile {
+                                bds_core::Profile::Bds4 => "BDS4 · OSR32",
+                                bds_core::Profile::Bds8 => "BDS8 · OSR64",
+                                bds_core::Profile::Bds16 => "BDS16 · OSR128",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds4, "BDS4 · OSR32");
+                                ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds8, "BDS8 · OSR64");
+                                ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds16, "BDS16 · OSR128");
+                            });
+                        ui.label("Output:");
+                        egui::ComboBox::from_id_salt("converter_bit_depth")
+                            .selected_text(format!("{}-bit", self.converter_bit_depth))
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.converter_bit_depth, 16, "16-bit");
+                                ui.selectable_value(&mut self.converter_bit_depth, 24, "24-bit");
+                            });
+                    });
+                    let running = self.converter_receiver.is_some();
+                    if ui.add_enabled(!running, egui::Button::new("Convert WAV to BDS…")).clicked() {
+                        self.start_wav_conversion();
+                    }
+                    if let Some(status) = &self.converter_status {
+                        ui.label(status);
+                    }
+                    if running {
+                        ui.spinner();
+                        ui.label("Conversion is running in the background. Keep BDS Studio open until it finishes.");
+                    }
                     ui.add_space(8.0);
-                    ui.weak("Status: integration foundation");
+                    ui.weak("Input support: stereo integer PCM WAV (16/24/32-bit) or IEEE float32 WAV. Float samples outside [-1, 1] are rejected; no clipping is applied.");
                 }
                 ModulePage::Player => {
                     ui.heading("BDS Player");
