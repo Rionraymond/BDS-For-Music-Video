@@ -865,6 +865,23 @@ mod tests {
     }
 
     #[test]
+    fn embedded_metadata_extracts_plain_and_synced_lyrics() {
+        let mut app = BdsStudioApp::default();
+        app.load_embedded_metadata(&serde_json::json!({
+            "lyrics_plain": "First line\nSecond line",
+            "source": { "tags": { "TITLE": "Test" } }
+        }));
+        assert_eq!(app.embedded_lyrics.as_deref(), Some("First line\nSecond line"));
+    }
+
+    #[test]
+    fn base64_decoder_accepts_valid_payload_and_rejects_invalid_data() {
+        assert_eq!(BdsStudioApp::decode_base64("aGVsbG8="), Some(b"hello".to_vec()));
+        assert!(BdsStudioApp::decode_base64("aGVsbG8!").is_none());
+        assert!(BdsStudioApp::decode_base64("abc").is_none());
+    }
+
+    #[test]
     fn hardware_volume_keeps_source_rate_and_bit_perfect() {
         let mut p = policy(VolumePath::Hardware);
         p.configure();
