@@ -371,24 +371,27 @@ impl BdsStudioApp {
         self.bds_inspection = None;
         self.inspection_error = None;
         self.decode_preview = None;
-        match std::fs::read(&path) {
-            Ok(bytes) => match bds_core::parse_bds(&bytes) {
-                Ok(file) => {
-                    let profile = match file.header.profile() {
-                        bds_core::Profile::Bds4 => "BDS4",
-                        bds_core::Profile::Bds8 => "BDS8",
-                        bds_core::Profile::Bds16 => "BDS16",
-                    };
-                    self.bds_inspection = Some(format!(
-                        "Valid BDS1 · {} · {} Hz · {}-bit stereo · {} frames · {:.2} s · CRC32 verified",
-                        profile, file.header.sample_rate, file.header.bit_depth,
-                        file.header.frame_count,
-                        file.header.frame_count as f64 / file.header.sample_rate as f64
-                    ));
-                }
-                Err(error) => self.inspection_error = Some(format!("BDS validation failed: {error}")),
-            },
-            Err(error) => self.inspection_error = Some(format!("Cannot read file: {error}")),
+        let result = (|| -> Result<String, String> {
+            let file = std::fs::File::open(&path)
+                .map_err(|error| format!("Cannot open BDS file: {error}"))?;
+            let reader = bds_core::BdsStreamReader::new(file)
+                .map_err(|error| format!("BDS1 header/metadata validation failed: {error}"))?;
+            let header = reader.header;
+            let profile = match header.profile() {
+                bds_core::Profile::Bds4 => "BDS4",
+                bds_core::Profile::Bds8 => "BDS8",
+                bds_core::Profile::Bds16 => "BDS16",
+            };
+            Ok(format!(
+                "BDS1 metadata valid · {} · {} Hz · {}-bit stereo · {} frames · {:.2} s · payload CRC32 is checked incrementally during full playback/decode",
+                profile, header.sample_rate, header.bit_depth,
+                header.frame_count,
+                header.frame_count as f64 / header.sample_rate as f64
+            ))
+        })();
+        match result {
+            Ok(info) => self.bds_inspection = Some(info),
+            Err(error) => self.inspection_error = Some(error),
         }
     }
 
@@ -396,50 +399,39 @@ impl BdsStudioApp {
         let Some(path) = self.selected_path.clone() else { return; };
         self.decode_preview = None;
         let result = (|| -> Result<String, String> {
-            let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read file: {e}"))?;
-            let (sample_rate, target_frames) = {
-                let parsed = bds_core::parse_bds(&bytes).map_err(|e| format!("BDS validation failed: {e}"))?;
-                let rate = parsed.header.sample_rate;
-                (rate, parsed.header.frame_count.min(rate as u64))
-            };
-            let mut decoder = bds_core::decoder::BdsStreamDecoder::new(Cursor::new(bytes))
-                .map_err(|e| format!("Decoder initialization failed: {e}"))?;
+            let file = std::fs::File::open(&path)
+                .map_err(|error| format!("Cannot open BDS file: {error}"))?;
+            let mut decoder = bds_core::decoder::BdsStreamDecoder::new(file)
+                .map_err(|error| format!("Decoder initialization failed: {error}"))?;
+            let sample_rate = decoder.sample_rate();
+            let target_frames = decoder.declared_frames().min(sample_rate as u64);
             let mut frames = 0u64;
             let mut peak = 0.0f64;
             let mut sum_squares = 0.0f64;
             while frames < target_frames {
                 let Some(block) = decoder.read_next_block(4096)
-                    .map_err(|e| format!("BDS decode failed: {e}"))? else { break; };
+                    .map_err(|error| format!("BDS decode failed: {error}"))? else { break; };
                 let take = (target_frames - frames).min(block.left.len() as u64) as usize;
                 for (&left, &right) in block.left.iter().zip(&block.right).take(take) {
                     if !left.is_finite() || !right.is_finite() {
-                        return Err("Decoder produced a non-finite PCM sample".to_owned());
+                        return Err("Decoded preview contains a non-finite sample".to_owned());
                     }
                     peak = peak.max(left.abs()).max(right.abs());
                     sum_squares += left * left + right * right;
                 }
                 frames += take as u64;
             }
-            if frames == 0 { return Err("Decoder produced no preview frames".to_owned()); }
-            let rms = (sum_squares / (frames as f64 * 2.0)).sqrt();
+            if frames == 0 { return Err("No PCM frames were decoded".to_owned()); }
+            let rms = (sum_squares / (frames * 2) as f64).sqrt();
             Ok(format!(
-                "Decoded preview: {:.2} s · {} frames · peak {:.6} · RMS {:.6}",
-                frames as f64 / sample_rate as f64, frames, peak, rms
+                "Decoded {frames} PCM frames · peak {:.6} · RMS {:.6} · payload CRC32 is not fully checked by this short preview",
+                peak, rms
             ))
         })();
         match result {
             Ok(summary) => self.decode_preview = Some(summary),
-            Err(error) => self.inspection_error = Some(error),
+            Err(error) => self.decode_preview = Some(format!("Preview failed: {error}")),
         }
-    }
-
-    fn module_card(ui: &mut egui::Ui, title: &str, description: &str, status: &str) {
-        ui.group(|ui| {
-            ui.heading(title);
-            ui.label(description);
-            ui.add_space(4.0);
-            ui.weak(status);
-        });
     }
 
     fn start_playback(&mut self) {
