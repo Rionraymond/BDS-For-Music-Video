@@ -144,9 +144,11 @@ impl BdsStudioApp {
         self.decode_preview = None;
         let result = (|| -> Result<String, String> {
             let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read file: {e}"))?;
-            let parsed = bds_core::parse_bds(&bytes).map_err(|e| format!("BDS validation failed: {e}"))?;
-            let sample_rate = parsed.header.sample_rate;
-            let target_frames = parsed.header.frame_count.min(sample_rate as u64);
+            let (sample_rate, target_frames) = {
+                let parsed = bds_core::parse_bds(&bytes).map_err(|e| format!("BDS validation failed: {e}"))?;
+                let rate = parsed.header.sample_rate;
+                (rate, parsed.header.frame_count.min(rate as u64))
+            };
             let mut decoder = bds_core::decoder::BdsStreamDecoder::new(Cursor::new(bytes))
                 .map_err(|e| format!("Decoder initialization failed: {e}"))?;
             let mut frames = 0u64;
