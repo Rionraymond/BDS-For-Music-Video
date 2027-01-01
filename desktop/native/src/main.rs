@@ -9,6 +9,7 @@ use std::thread;
 mod audio_devices;
 mod audio_playback;
 mod wav_conversion;
+mod video_inspection;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
@@ -100,6 +101,9 @@ struct BdsStudioApp {
     album_art_rgba: Option<(usize, usize, Vec<u8>)>,
     album_art_texture: Option<egui::TextureHandle>,
     embedded_lyrics: Option<String>,
+    video_file: Option<PathBuf>,
+    video_inspection: Option<String>,
+    video_error: Option<String>,
 }
 
 impl Default for BdsStudioApp {
@@ -145,6 +149,9 @@ impl Default for BdsStudioApp {
             album_art_rgba: None,
             album_art_texture: None,
             embedded_lyrics: None,
+            video_file: None,
+            video_inspection: None,
+            video_error: None,
         }
     }
 }
@@ -835,12 +842,42 @@ impl eframe::App for BdsStudioApp {
                 }
                 ModulePage::Video => {
                     ui.heading("BDS Video");
-                    ui.label(&self.selected_file);
+                    ui.label("MP4 container inspection · native playback pipeline under development");
                     ui.separator();
-                    ui.label("Planned features: video library, timeline, playback controls, audio/video synchronization and BDS Video container support. The native demux/decode pipeline is not yet integrated.");
-                    ui.label("Native demux, video decode and synchronized audio playback are not connected yet.");
+                    if ui.button("Open MP4 file for inspection…").clicked() {
+                        if let Some(path) = rfd::FileDialog::new().add_filter("MP4 video", &["mp4", "m4v", "mov"]).pick_file() {
+                            self.video_file = Some(path.clone());
+                            self.video_inspection = None;
+                            self.video_error = None;
+                            let result = (|| -> Result<String, String> {
+                                let mut file = std::fs::File::open(&path).map_err(|e| format!("Cannot open video: {e}"))?;
+                                let info = video_inspection::inspect_mp4(&mut file)?;
+                                let duration = info.duration_ns.map(format_playback_position).unwrap_or_else(|| "unknown".to_owned());
+                                let tracks = info.tracks.iter().map(|t| format!(
+                                    "{} track · id {} · {}",
+                                    t.kind,
+                                    t.track_id.map(|v| v.to_string()).unwrap_or_else(|| "?".into()),
+                                    match (t.width, t.height) { (Some(w), Some(h)) => format!("{w}×{h}"), _ => "dimensions n/a".into() }
+                                )).collect::<Vec<_>>().join("\n");
+                                Ok(format!("MP4 container recognized · brand {} · duration {} · {} track(s) · moov metadata {:.1} KiB\n{}",
+                                    info.major_brand, duration, info.tracks.len(), info.moov_bytes as f64 / 1024.0, tracks))
+                            })();
+                            match result {
+                                Ok(summary) => self.video_inspection = Some(summary),
+                                Err(error) => self.video_error = Some(error),
+                            }
+                        }
+                    }
+                    if let Some(path) = &self.video_file { ui.label(path.display().to_string()); }
+                    if let Some(info) = &self.video_inspection {
+                        ui.colored_label(egui::Color32::LIGHT_GREEN, info);
+                    }
+                    if let Some(error) = &self.video_error {
+                        ui.colored_label(egui::Color32::RED, error);
+                    }
                     ui.add_space(8.0);
-                    ui.weak("Status: unified application module shell");
+                    ui.weak("This stage reads MP4 ftyp/moov metadata with a 32 MiB moov safety limit. It does not demux media samples, decode video/audio, or play the file yet.");
+                    ui.weak("Next: sample-table demux, decoder backend selection, bounded frame queue, then audio-master presentation scheduling.");
                 }
                 ModulePage::Settings => {
                     ui.heading("Settings");
