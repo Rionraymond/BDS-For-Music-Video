@@ -71,6 +71,10 @@ struct BdsStudioApp {
     inspection_error: Option<String>,
     selected_path: Option<PathBuf>,
     decode_preview: Option<String>,
+    active_font_path: Option<PathBuf>,
+    active_font_name: String,
+    font_status: Option<String>,
+    font_initialized: bool,
 }
 
 impl Default for BdsStudioApp {
@@ -98,11 +102,131 @@ impl Default for BdsStudioApp {
             inspection_error: None,
             selected_path: None,
             decode_preview: None,
+            active_font_path: None,
+            active_font_name: "Default".to_owned(),
+            font_status: None,
+            font_initialized: false,
         }
     }
 }
 
 impl BdsStudioApp {
+    fn font_directory() -> PathBuf {
+        let base = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir);
+        base.join("BDS Studio").join("fonts")
+    }
+
+    fn font_settings_path() -> PathBuf {
+        let base = std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
+            .unwrap_or_else(std::env::temp_dir);
+        base.join("BDS Studio").join("font-selection.txt")
+    }
+
+    fn apply_selected_font(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.active_font_path.clone() else {
+            self.active_font_name = "Default".to_owned();
+            self.font_status = Some("Using BDS Studio default font.".to_owned());
+            return;
+        };
+        match std::fs::read(&path) {
+            Ok(bytes) => {
+                let name = self.active_font_name.clone();
+                let mut definitions = egui::FontDefinitions::default();
+                definitions.font_data.insert(
+                    name.clone(),
+                    std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+                );
+                definitions.families.entry(egui::FontFamily::Proportional)
+                    .or_default().insert(0, name.clone());
+                definitions.families.entry(egui::FontFamily::Monospace)
+                    .or_default().insert(0, name);
+                ctx.set_fonts(definitions);
+                self.font_status = Some(format!("Loaded font: {}", path.display()));
+            }
+            Err(error) => self.font_status = Some(format!("Could not load font: {error}")),
+        }
+    }
+
+    fn import_font(&mut self, ctx: &egui::Context) {
+        let Some(source) = rfd::FileDialog::new()
+            .add_filter("Font files", &["ttf", "otf"])
+            .pick_file() else { return; };
+        let Some(extension) = source.extension().and_then(|value| value.to_str()) else {
+            self.font_status = Some("Unsupported font file. Choose a .ttf or .otf file.".to_owned());
+            return;
+        };
+        if !["ttf", "otf"].iter().any(|value| extension.eq_ignore_ascii_case(value)) {
+            self.font_status = Some("Unsupported font file. Choose a .ttf or .otf file.".to_owned());
+            return;
+        }
+        let Some(file_name) = source.file_name() else { return; };
+        let destination_dir = Self::font_directory();
+        let result = (|| -> Result<PathBuf, String> {
+            std::fs::create_dir_all(&destination_dir).map_err(|e| e.to_string())?;
+            let destination = destination_dir.join(file_name);
+            std::fs::copy(&source, &destination).map_err(|e| e.to_string())?;
+            // Validate that the file is readable before selecting it. egui performs
+            // the actual font parsing when the definitions are applied.
+            let bytes = std::fs::read(&destination).map_err(|e| e.to_string())?;
+            if bytes.len() < 12 || &bytes[..4] != b"\x00\x01\x00\x00" && &bytes[..4] != b"OTTO" {
+                return Err("The selected file does not appear to be a supported TrueType/OpenType font.".to_owned());
+            }
+            Ok(destination)
+        })();
+        match result {
+            Ok(path) => {
+                self.active_font_name = source.file_stem().and_then(|s| s.to_str())
+                    .unwrap_or("Imported font").to_owned();
+                self.active_font_path = Some(path.clone());
+                if let Some(parent) = Self::font_settings_path().parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(Self::font_settings_path(), path.to_string_lossy().as_bytes());
+                self.apply_selected_font(ctx);
+            }
+            Err(error) => self.font_status = Some(format!("Font import failed: {error}")),
+        }
+    }
+
+    fn initialize_font(&mut self, ctx: &egui::Context) {
+        if self.font_initialized { return; }
+        self.font_initialized = true;
+        if let Ok(path) = std::fs::read_to_string(Self::font_settings_path()) {
+            let path = PathBuf::from(path.trim());
+            if path.is_file() {
+                self.active_font_name = path.file_stem().and_then(|s| s.to_str())
+                    .unwrap_or("Imported font").to_owned();
+                self.active_font_path = Some(path);
+                self.apply_selected_font(ctx);
+            }
+        }
+    }
+
+    fn font_settings(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        ui.heading("Typography");
+        ui.label("Choose the application font or import your own TrueType/OpenType font.");
+        ui.horizontal(|ui| {
+            if ui.button("Import font (.ttf / .otf)…").clicked() {
+                self.import_font(ctx);
+            }
+            if ui.button("Use default font").clicked() {
+                self.active_font_path = None;
+                self.active_font_name = "Default".to_owned();
+                let _ = std::fs::remove_file(Self::font_settings_path());
+                ctx.set_fonts(egui::FontDefinitions::default());
+                self.font_status = Some("Using BDS Studio default font.".to_owned());
+            }
+        });
+        ui.label(format!("Selected font: {}", self.active_font_name));
+        if let Some(status) = &self.font_status { ui.weak(status); }
+        ui.weak("Imported fonts are copied to %APPDATA%/BDS Studio/fonts and remembered between launches. The bundled SDK_SC_Web Heavy font will be added to the built-in font list in a later portable build.");
+    }
+
     fn choose_bds_file(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("BDS audio", &["bds"])
@@ -245,6 +369,7 @@ impl BdsStudioApp {
 
 impl eframe::App for BdsStudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.initialize_font(ctx);
         egui::TopBottomPanel::top("studio_header").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.heading("BDS Studio");
@@ -322,6 +447,8 @@ impl eframe::App for BdsStudioApp {
                     ui.label("Shared device and application settings");
                     ui.separator();
                     self.output_settings(ui);
+                    ui.separator();
+                    self.font_settings(ui, ctx);
                 }
             }
         });
