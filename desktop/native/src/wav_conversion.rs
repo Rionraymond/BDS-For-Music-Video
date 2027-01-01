@@ -10,7 +10,7 @@ use bds_core::Profile;
 use hound::{SampleFormat, WavReader, WavSpec};
 use serde_json::json;
 use std::fs::{self, File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 const BLOCK_FRAMES: usize = 4096;
@@ -38,8 +38,8 @@ fn write_pcm_block(
         .map_err(|error| format!("Cannot write BDS payload: {error}"))
 }
 
-fn convert_integer_samples(
-    reader: &mut WavReader<File>,
+fn convert_integer_samples<R: Read + Seek>(
+    reader: &mut WavReader<R>,
     encoder: &mut BdsStreamEncoder,
     output: &mut File,
     bits: u16,
@@ -73,8 +73,8 @@ fn convert_integer_samples(
     Ok(())
 }
 
-fn convert_float_samples(
-    reader: &mut WavReader<File>,
+fn convert_float_samples<R: Read + Seek>(
+    reader: &mut WavReader<R>,
     encoder: &mut BdsStreamEncoder,
     output: &mut File,
     expected_frames: u64,
