@@ -11,6 +11,8 @@ The workspaces share one application shell and common services, while their code
 ## Current native scope
 - Native Rust/egui desktop shell.
 - Unified navigation for Overview, BDS Converter, BDS Player, BDS Video and Settings.
+- BDS Converter has a first bounded-memory stereo WAV → BDS1 pipeline using the shared streaming encoder. It accepts integer PCM 16/24/32-bit and IEEE float32 WAV, with selectable BDS4/BDS8/BDS16 profile and 16/24-bit output. FLAC, multichannel WAV and non-WAV source formats are not supported by this native converter yet.
+- BDS Player has shared-mode CPAL output for BDS files with background streaming decode, bounded buffering, transport controls and software gain/mute. Output is limited to a supported F32/I16/U16 format at the exact source sample rate.
 - Initial audio-output policy preview:
   - Verified hardware volume path: preserve source sample rate and sample values for bit-perfect output.
   - Software volume path: compatibility mode, digital attenuation and DAC-maximum-rate output policy; explicitly not bit-perfect.
@@ -23,7 +25,7 @@ The workspaces share one application shell and common services, while their code
 - This stage does not open a playback stream, change the active device, perform resampling or volume control, or establish WASAPI exclusive-mode / bit-perfect output.
 
 ## Important limitations
-The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Native conversion jobs, broad source-format support, device selection, Windows WASAPI exclusive mode, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
+The unified workspace is currently an application-shell foundation, not a finished converter/player/video product. Conversion job cancellation/queueing, broad source-format support (including FLAC), device selection, Windows WASAPI exclusive mode, actual DAC capability detection, video demux/decode, and synchronized playback still need integration. The UI's hardware-volume capability control is a development preview, not real device detection. Do not claim bit-perfect output until the backend and captured-output verification prove it.
 
 ## Build
 ```powershell
