@@ -6,9 +6,9 @@
 - [x] Keep converter, player and video workspaces modular within one application; engines remain independently testable.
 - [x] Add initial output-policy preview: verified hardware-volume path preserves source rate and bit-perfect signal policy; software-volume path uses compatibility policy and DAC maximum output rate.
 - [x] Document portable-first distribution: one Windows portable package, followed later by one installer.
-- [ ] Connect native file selection and common media/library services.
-- [ ] Integrate BDS encoder into the Converter workspace and add conversion job management.
-- [ ] Integrate BDS decoder and supported audio formats into the Player workspace.
+- [ ] Connect common media/library services and metadata/artwork presentation; individual BDS/WAV file pickers exist.
+- [x] Integrate the BDS streaming encoder into the native Converter for stereo PCM WAV (integer 16/24/32-bit and float32); cancellation, progress, queueing and other source formats remain open.
+- [x] Integrate BDS streaming decode and CPAL shared-mode output for `.bds` files; seek, resampling, playlists, device selection and broader formats remain open.
 - [ ] Implement actual Windows DAC capability and hardware-volume detection.
 - [ ] Implement software volume and resampling in the compatibility audio backend.
 - [ ] Implement WASAPI exclusive-mode output and captured-output bit-perfect verification.
@@ -131,3 +131,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added an integration test that generates a stereo PCM WAV fixture, converts it, and verifies the resulting BDS1 container, profile geometry, metadata and CRC using `parse_bds`.
 - Not supported yet: FLAC/DSF input in this native workspace, multi-channel audio, conversion cancellation/queueing, real-music quality qualification, and progress percentage. This is a first converter milestone, not a complete format-agnostic converter.
 - CI is required to qualify this commit; Windows Actions runs are being tracked before any release claim.
+
+
+## 2027-01-01 — Bounded-memory inspection and release tracking
+
+- Changed native BDS file inspection to use `BdsStreamReader` on a file handle rather than loading the entire file into a `Vec<u8>`. Header and JSON metadata are inspected immediately; payload CRC32 is checked incrementally as full playback/decode reaches EOF.
+- Changed the one-second PCM preview to stream from the file. The UI now explicitly states that a short preview does not verify the complete payload CRC32.
+- Added GitHub issue #2 as the release-blocker and integration-bug checklist: https://github.com/Rionraymond/BDS-For-Music-Video/issues/2
+- Corrected native README statements that previously described the CPAL player as disconnected and implied that the hardware-volume/bit-perfect policy path was verified. It is a preview; only shared-mode compatibility playback is implemented.
