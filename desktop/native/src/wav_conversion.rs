@@ -437,6 +437,23 @@ fn convert_wav_to_bds_with_source_metadata(
     if let Some(artwork) = album_art {
         metadata.as_object_mut().unwrap().insert("album_art".to_owned(), artwork);
     }
+    let metadata_size = serde_json::to_vec(&metadata)
+        .map_err(|error| format!("Cannot serialize BDS metadata: {error}"))?.len();
+    if metadata_size > bds_core::MAX_METADATA_SIZE && metadata.get("album_art").is_some() {
+        metadata.as_object_mut().unwrap().remove("album_art");
+        metadata.as_object_mut().unwrap().entry("conversion".to_owned())
+            .or_insert_with(|| json!({}))
+            .as_object_mut().unwrap()
+            .insert("album_art_omitted".to_owned(), json!("Artwork omitted to preserve the BDS1 16 MiB metadata limit"));
+    }
+    let metadata_size = serde_json::to_vec(&metadata)
+        .map_err(|error| format!("Cannot serialize BDS metadata: {error}"))?.len();
+    if metadata_size > bds_core::MAX_METADATA_SIZE {
+        return Err(format!(
+            "BDS metadata is {metadata_size} bytes after optional artwork removal; the BDS1 limit is {} bytes. Reduce embedded tags or artwork.",
+            bds_core::MAX_METADATA_SIZE
+        ));
+    }
     let mut encoder = BdsStreamEncoder::new(
         profile, spec.sample_rate, output_bit_depth, frame_count, metadata,
     ).map_err(|error| format!("Cannot initialize BDS encoder: {error}"))?;
