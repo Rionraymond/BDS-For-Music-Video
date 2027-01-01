@@ -248,3 +248,8 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added tests for valid MP4 brand/duration parsing, malformed/truncated files and oversized metadata rejection.
 - Scope is deliberately limited: this is container metadata inspection, not sample-table demux, compressed packet extraction, audio/video decoding, rendering or playback. Fragmented MP4 without a conventional `moov` is not supported by this inspector.
 - Validation is pending on the exact main commit `7f27d1095bdbfeece695bcd8d4c94ac590270aeb`; Windows portable, Rust/web and reference-workbench workflows have been triggered.
+
+- CI caught an MP4 inspector compile error (mutable/immutable borrow overlap in the extended-atom header path); fixed by copying the four-byte atom type before reading the extended size.
+- Corrected extended-size atom payload accounting to subtract the full 16-byte header, not the standard 8-byte header.
+- Replaced a weak oversized-`moov` test with a sparse virtual reader so the 32 MiB rejection path is actually exercised without allocating a 32 MiB fixture; added an extended-size `ftyp` regression test.
+- Revalidation for these fixes is pending on commits `d534b8f9` and `57a171bf`.
