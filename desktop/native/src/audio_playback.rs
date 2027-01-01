@@ -242,4 +242,37 @@ mod tests {
         assert!(state.queue.is_empty());
         assert!(!state.stopped);
     }
+
+    #[test]
+    fn render_applies_software_gain_and_consumes_stereo_frames() {
+        let mut state = SharedAudio {
+            queue: VecDeque::from([[0.5, -0.25]]),
+            stopped: false,
+            paused: false,
+            gain: 0.5,
+            finished: false,
+            error: None,
+        };
+        let mut output = [0.0f32; 2];
+        render_output(&mut output, 2, &mut state, |value| value);
+        assert!((output[0] - 0.25).abs() < 1e-6);
+        assert!((output[1] + 0.125).abs() < 1e-6);
+        assert!(state.queue.is_empty());
+    }
+
+    #[test]
+    fn paused_render_is_silent_without_consuming_queued_audio() {
+        let mut state = SharedAudio {
+            queue: VecDeque::from([[0.75, -0.5]]),
+            stopped: false,
+            paused: true,
+            gain: 1.0,
+            finished: false,
+            error: None,
+        };
+        let mut output = [1.0f32; 2];
+        render_output(&mut output, 2, &mut state, |value| value);
+        assert_eq!(output, [0.0, 0.0]);
+        assert_eq!(state.queue.len(), 1);
+    }
 }
