@@ -197,13 +197,25 @@ impl AudioPlayback {
                 let state = shared.lock().map_err(|_| "Audio state is unavailable".to_owned())?;
                 (state.queue.len(), state.finished, state.error.clone())
             };
-            if let Some(error) = error { return Err(error); }
+            if let Some(error) = error {
+                if let Ok(mut state) = shared.lock() {
+                    state.stopped = true;
+                    state.queue.clear();
+                }
+                return Err(error);
+            }
             if queued >= prebuffer_target || finished || std::time::Instant::now() >= deadline {
                 break;
             }
             thread::sleep(Duration::from_millis(5));
         }
-        stream.play().map_err(|e| format!("Could not start audio output: {e}"))?;
+        if let Err(error) = stream.play() {
+            if let Ok(mut state) = shared.lock() {
+                state.stopped = true;
+                state.queue.clear();
+            }
+            return Err(format!("Could not start audio output: {error}"));
+        }
 
         Ok(Self { stream: Some(stream), shared, sample_rate })
     }
