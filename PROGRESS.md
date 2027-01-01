@@ -274,3 +274,5 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The displayed timing is decode-time (DTS) only. Composition offsets (ctts), edit-list offsets, fragmented MP4, codec configuration parsing, actual packet decode and rendering remain unsupported; do not use this index as a presentation timeline yet.
 - A fixture initially had an invalid stsc mapping (two samples per chunk across both chunks while stsz declared only three samples). The test fixture was corrected to describe two samples in chunk 1 and one in chunk 2; parser rejection of inconsistent mapping remains intentional.
 - Latest validation runs are pending. The first Rust run exposed only this invalid fixture; the corrected fixture and UI integration are being re-tested on the latest main commit.
+
+- Follow-up compiler validation found the same Rust borrow-check issue pattern in the file-level extended-atom scan: the atom type was borrowed from the header while reading its 64-bit extended size. The atom FourCC is now copied into a fixed array before the mutable read; validation is pending on commit c999900917e2e2290698cdc64457325b728d8dc8.
