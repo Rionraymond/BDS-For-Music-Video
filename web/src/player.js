@@ -33,6 +33,8 @@ const clearButton = $("#clear-queue");
 const dropHint = $("#drop-hint");
 const albumArtElement = $("#album-art");
 const artworkFallbackElement = $("#artwork-fallback");
+const lyricsContent = $("#lyrics-content");
+const lyricsModeButtons = [...document.querySelectorAll("[data-lyrics-mode]")];
 
 let tracks = [];
 let currentIndex = -1;
@@ -43,6 +45,8 @@ let shuffleCursor = 0;
 let repeatMode = "off";
 let searchTerm = "";
 let artworkGeneration = 0;
+let currentLyrics = { plain: "", synced: [], words: [] };
+let lyricsMode = "plain";
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
@@ -94,6 +98,111 @@ function setArtwork(metadata) {
   };
   albumArtElement.hidden = true;
   albumArtElement.src = source;
+}
+
+
+function parseLrc(text) {
+  const rows = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const matches = [...line.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    const lyric = line.replace(/\[[^\]]+\]/g, "").trim();
+    if (!lyric) continue;
+    for (const match of matches) {
+      const fraction = match[3] ? Number("0." + match[3]) : 0;
+      rows.push({ start: Number(match[1]) * 60 + Number(match[2]) + fraction, text: lyric });
+    }
+  }
+  return rows.sort((a, b) => a.start - b.start);
+}
+
+function normalizeLyrics(metadata) {
+  const tags = metadata?.tags && typeof metadata.tags === "object" ? metadata.tags : {};
+  const source = metadata?.lyrics ?? tags.lyrics ?? {};
+  const plainValue = metadata?.lyrics_plain ?? tags.lyrics_plain
+    ?? (typeof source === "string" && !source.includes("[") ? source : source?.plain);
+  const syncedValue = metadata?.lyrics_lrc ?? tags.lyrics_lrc ?? source?.synced ?? source?.lrc;
+  const wordValue = metadata?.lyrics_word_timed ?? tags.lyrics_word_timed
+    ?? source?.word_timed ?? source?.wordTimed;
+  const plain = typeof plainValue === "string" ? plainValue : "";
+  const synced = Array.isArray(syncedValue)
+    ? syncedValue.filter(row => Number.isFinite(Number(row.start)) && typeof row.text === "string")
+        .map(row => ({ start: Number(row.start), text: row.text })).sort((a,b) => a.start-b.start)
+    : typeof syncedValue === "string" ? parseLrc(syncedValue) : [];
+  const wordLines = Array.isArray(wordValue) ? wordValue : wordValue?.lines;
+  const words = Array.isArray(wordLines) ? wordLines.map(line => ({
+    start: Number(line.start ?? 0),
+    end: Number(line.end ?? Infinity),
+    text: typeof line.text === "string" ? line.text : "",
+    words: Array.isArray(line.words) ? line.words.map(word => ({
+      start: Number(word.start ?? 0), end: Number(word.end ?? Infinity),
+      text: String(word.text ?? word.word ?? ""),
+    })) : [],
+  })).filter(line => Number.isFinite(line.start) && line.text).sort((a,b) => a.start-b.start) : [];
+  return { plain, synced, words };
+}
+
+function setLyrics(metadata) {
+  currentLyrics = normalizeLyrics(metadata);
+  const available = {
+    plain: Boolean(currentLyrics.plain.trim()),
+    synced: currentLyrics.synced.length > 0,
+    word: currentLyrics.words.length > 0,
+  };
+  lyricsMode = ["word", "synced", "plain"].find(mode => available[mode]) || "plain";
+  lyricsModeButtons.forEach(button => {
+    button.hidden = !available[button.dataset.lyricsMode];
+    button.classList.toggle("active", button.dataset.lyricsMode === lyricsMode);
+  });
+  renderLyrics(0);
+}
+
+function renderLyrics(seconds) {
+  lyricsContent.replaceChildren();
+  const empty = document.createElement("p");
+  empty.className = "lyrics-empty";
+  if (!currentLyrics.plain && !currentLyrics.synced.length && !currentLyrics.words.length) {
+    empty.textContent = "No lyrics found in this BDS file's metadata.";
+    lyricsContent.append(empty);
+    return;
+  }
+  if (lyricsMode === "plain") {
+    const pre = document.createElement("pre");
+    pre.className = "lyrics-plain";
+    pre.textContent = currentLyrics.plain || "Plain lyrics are not embedded.";
+    lyricsContent.append(pre);
+    return;
+  }
+  const lines = lyricsMode === "synced" ? currentLyrics.synced : currentLyrics.words;
+  if (!lines.length) {
+    empty.textContent = "This lyric format is not embedded for the current track.";
+    lyricsContent.append(empty);
+    return;
+  }
+  let activeIndex = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (seconds >= lines[index].start) activeIndex = index;
+    else break;
+  }
+  const list = document.createElement("div");
+  list.className = "lyrics-lines";
+  lines.forEach((line, index) => {
+    const row = document.createElement("p");
+    row.className = "lyrics-line" + (index === activeIndex ? " current" : "");
+    if (lyricsMode === "word" && line.words.length) {
+      line.words.forEach(word => {
+        const span = document.createElement("span");
+        span.textContent = word.text + " ";
+        if (seconds >= word.start && seconds < word.end) span.classList.add("current-word");
+        row.append(span);
+      });
+    } else {
+      row.textContent = line.text;
+    }
+    list.append(row);
+  });
+  lyricsContent.append(list);
+  const active = list.querySelector(".current");
+  if (active) active.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 function syncShuffleOrder(startIndex = currentIndex) {
@@ -254,6 +363,7 @@ async function playTrack(index, { preserveShuffle = false } = {}) {
     titleElement.textContent = tags.title;
     artistElement.textContent = tags.artist;
     setArtwork(info.metadata);
+    setLyrics(info.metadata);
     const profileLabel = info.osr === 32 ? "4" : info.osr === 64 ? "8" : info.osr === 128 ? "16" : String(info.osr);
     codecElement.textContent = `BDS${profileLabel} · OSR${info.osr}`;
     rateElement.textContent = `${(info.sampleRate / 1000).toFixed(info.sampleRate % 1000 ? 1 : 0)} kHz`;
@@ -296,6 +406,7 @@ async function removeTrack(index) {
     progressFill.style.width = "0%";
     $(".progress").setAttribute("aria-valuenow", "0");
     bufferElement.textContent = "Realtime decoder · stereo PCM ring buffer · AudioWorklet output";
+    setLyrics({});
     setStatus("Queue is empty.");
   } else if (wasCurrent) {
     currentIndex = Math.min(index, tracks.length - 1);
@@ -328,6 +439,7 @@ async function clearQueue() {
   progressFill.style.width = "0%";
   $(".progress").setAttribute("aria-valuenow", "0");
   bufferElement.textContent = "Realtime decoder · stereo PCM ring buffer · AudioWorklet output";
+  setLyrics({});
   setStatus("Queue cleared.");
   renderQueue();
 }
@@ -366,6 +478,7 @@ const player = new BdsRealtimePlayer({
     progressFill.style.width = `${percent}%`;
     $(".progress").setAttribute("aria-valuenow", String(Math.round(percent)));
     bufferElement.textContent = `Buffer ${queuedSeconds.toFixed(1)} s · ${underruns} underruns · CRC32 checking`;
+    renderLyrics(elapsed);
   },
   onState: (state) => {
     playButton.disabled = currentIndex < 0 || switching || state.loading
@@ -386,6 +499,13 @@ const player = new BdsRealtimePlayer({
     }
   },
 });
+
+lyricsModeButtons.forEach(button => button.addEventListener("click", () => {
+  lyricsMode = button.dataset.lyricsMode;
+  lyricsModeButtons.forEach(item => item.classList.toggle("active", item === button));
+  const elapsed = elapsedElement.textContent.split(":").reduce((total, part) => total * 60 + Number(part), 0);
+  renderLyrics(elapsed);
+}));
 
 fileInput.addEventListener("change", () => {
   addFiles(fileInput.files);
