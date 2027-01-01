@@ -1,6 +1,7 @@
 import "./player.css";
 import { BdsRealtimePlayer } from "./realtime-player.js";
 import { getAlbumArtDataUrl } from "./album-art.js";
+import { normalizeLyrics } from "./lyrics.js";
 import {
   createShuffleOrder,
   nextSequentialIndex,
@@ -47,6 +48,8 @@ let searchTerm = "";
 let artworkGeneration = 0;
 let currentLyrics = { plain: "", synced: [], words: [] };
 let lyricsMode = "plain";
+let renderedLyricsKey = "";
+let renderedLyricsLine = -2;
 
 function formatTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
@@ -101,48 +104,11 @@ function setArtwork(metadata) {
 }
 
 
-function parseLrc(text) {
-  const rows = [];
-  for (const line of String(text || "").split(/\r?\n/)) {
-    const matches = [...line.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
-    const lyric = line.replace(/\[[^\]]+\]/g, "").trim();
-    if (!lyric) continue;
-    for (const match of matches) {
-      const fraction = match[3] ? Number("0." + match[3]) : 0;
-      rows.push({ start: Number(match[1]) * 60 + Number(match[2]) + fraction, text: lyric });
-    }
-  }
-  return rows.sort((a, b) => a.start - b.start);
-}
-
-function normalizeLyrics(metadata) {
-  const tags = metadata?.tags && typeof metadata.tags === "object" ? metadata.tags : {};
-  const source = metadata?.lyrics ?? tags.lyrics ?? {};
-  const plainValue = metadata?.lyrics_plain ?? tags.lyrics_plain
-    ?? (typeof source === "string" && !source.includes("[") ? source : source?.plain);
-  const syncedValue = metadata?.lyrics_lrc ?? tags.lyrics_lrc ?? source?.synced ?? source?.lrc;
-  const wordValue = metadata?.lyrics_word_timed ?? tags.lyrics_word_timed
-    ?? source?.word_timed ?? source?.wordTimed;
-  const plain = typeof plainValue === "string" ? plainValue : "";
-  const synced = Array.isArray(syncedValue)
-    ? syncedValue.filter(row => Number.isFinite(Number(row.start)) && typeof row.text === "string")
-        .map(row => ({ start: Number(row.start), text: row.text })).sort((a,b) => a.start-b.start)
-    : typeof syncedValue === "string" ? parseLrc(syncedValue) : [];
-  const wordLines = Array.isArray(wordValue) ? wordValue : wordValue?.lines;
-  const words = Array.isArray(wordLines) ? wordLines.map(line => ({
-    start: Number(line.start ?? 0),
-    end: Number(line.end ?? Infinity),
-    text: typeof line.text === "string" ? line.text : "",
-    words: Array.isArray(line.words) ? line.words.map(word => ({
-      start: Number(word.start ?? 0), end: Number(word.end ?? Infinity),
-      text: String(word.text ?? word.word ?? ""),
-    })) : [],
-  })).filter(line => Number.isFinite(line.start) && line.text).sort((a,b) => a.start-b.start) : [];
-  return { plain, synced, words };
-}
 
 function setLyrics(metadata) {
   currentLyrics = normalizeLyrics(metadata);
+  renderedLyricsKey = "";
+  renderedLyricsLine = -2;
   const available = {
     plain: Boolean(currentLyrics.plain.trim()),
     synced: currentLyrics.synced.length > 0,
@@ -161,11 +127,18 @@ function renderLyrics(seconds) {
   const empty = document.createElement("p");
   empty.className = "lyrics-empty";
   if (!currentLyrics.plain && !currentLyrics.synced.length && !currentLyrics.words.length) {
+    if (renderedLyricsKey === "empty") return;
+    renderedLyricsKey = "empty";
+    renderedLyricsLine = -1;
     empty.textContent = "No lyrics found in this BDS file's metadata.";
     lyricsContent.append(empty);
     return;
   }
   if (lyricsMode === "plain") {
+    const key = "plain:" + currentLyrics.plain;
+    if (renderedLyricsKey === key) return;
+    renderedLyricsKey = key;
+    renderedLyricsLine = -1;
     const pre = document.createElement("pre");
     pre.className = "lyrics-plain";
     pre.textContent = currentLyrics.plain || "Plain lyrics are not embedded.";
@@ -174,6 +147,9 @@ function renderLyrics(seconds) {
   }
   const lines = lyricsMode === "synced" ? currentLyrics.synced : currentLyrics.words;
   if (!lines.length) {
+    if (renderedLyricsKey === "missing:" + lyricsMode) return;
+    renderedLyricsKey = "missing:" + lyricsMode;
+    renderedLyricsLine = -1;
     empty.textContent = "This lyric format is not embedded for the current track.";
     lyricsContent.append(empty);
     return;
@@ -183,6 +159,15 @@ function renderLyrics(seconds) {
     if (seconds >= lines[index].start) activeIndex = index;
     else break;
   }
+  let activeWordIndex = -1;
+  if (lyricsMode === "word" && activeIndex >= 0) {
+    activeWordIndex = lines[activeIndex].words.findIndex(word => seconds >= word.start && seconds < word.end);
+  }
+  const key = lyricsMode + ":" + activeIndex + ":" + activeWordIndex;
+  if (renderedLyricsKey === key) return;
+  const shouldScroll = activeIndex >= 0 && activeIndex !== renderedLyricsLine;
+  renderedLyricsKey = key;
+  renderedLyricsLine = activeIndex;
   const list = document.createElement("div");
   list.className = "lyrics-lines";
   lines.forEach((line, index) => {
@@ -201,7 +186,7 @@ function renderLyrics(seconds) {
     list.append(row);
   });
   lyricsContent.append(list);
-  const active = list.querySelector(".current");
+  const active = shouldScroll ? list.querySelector(".current") : null;
   if (active) active.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
