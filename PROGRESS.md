@@ -166,3 +166,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - CI evidence: the native Windows build and Rust/web workflow for commit 01ccfd5e succeeded (Windows run 53153687528; Rust/web run 53153687620). The UI integration commit 59e1cd84 has Rust/web run 53153717589 succeeded; Windows run 53153717681 and reference-workbench run 53153717614 were still in progress at the last check.
 - Follow-up documentation was corrected in commit 027eb23c so README support statements match the current implementation.
 - Do not call FLAC fully qualified until fixture-based decode/conversion tests and real FLAC music-file tests pass. Do not call BDS16 quality-qualified until real-music listening/measurement tests are performed.
+
+
+## 2027-01-01 — FLAC integration audit and metadata accuracy
+
+- Audited the current main branch after the native Windows portable workflow completed successfully on commit 3b4838f701fac2fe06233cafdcb0a1db70fba4f8 (run 53154126084). The Rust/web workflow also passed (run 53154126183). The separate reference-workbench workflow was still running at the time of this checkpoint.
+- Corrected the converter module documentation and native README so they describe the implemented stereo FLAC path rather than the earlier WAV-only state.
+- Corrected BDS source metadata so FLAC conversions identify the actual two-stage bounded FLAC-decode/PCM-encode pipeline instead of being mislabeled as direct WAV conversion.
+- Current FLAC gate remains open: no committed real FLAC fixture or user music FLAC has yet been converted and decoded end-to-end in this workspace. Picture-block artwork extraction, multichannel FLAC, DSF/DSD, malformed-file regression tests and real-music quality qualification are not claimed complete.
+- Latest portable artifact from run 53154126084: BDS-Studio-Portable, 2,492,514 bytes, SHA-256 bdaa4dfa55ab41b1969524aec8aaecd926ec1e4e0103eb26dec00188053f75e3. This is an experimental CI artifact, not a production-qualified release or proof of physical-device playback.
