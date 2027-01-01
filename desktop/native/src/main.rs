@@ -2,6 +2,7 @@
 
 use eframe::egui;
 use std::path::PathBuf;
+use std::io::Cursor;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
@@ -68,6 +69,8 @@ struct BdsStudioApp {
     hardware_volume_available: bool,
     bds_inspection: Option<String>,
     inspection_error: Option<String>,
+    selected_path: Option<PathBuf>,
+    decode_preview: Option<String>,
 }
 
 impl Default for BdsStudioApp {
@@ -93,11 +96,88 @@ impl Default for BdsStudioApp {
             hardware_volume_available: false,
             bds_inspection: None,
             inspection_error: None,
+            selected_path: None,
+            decode_preview: None,
         }
     }
 }
 
 impl BdsStudioApp {
+    fn choose_bds_file(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("BDS audio", &["bds"])
+            .pick_file()
+        {
+            self.inspect_bds_file(path);
+        }
+    }
+
+    fn inspect_bds_file(&mut self, path: PathBuf) {
+        self.selected_file = path.display().to_string();
+        self.selected_path = Some(path.clone());
+        self.bds_inspection = None;
+        self.inspection_error = None;
+        self.decode_preview = None;
+        match std::fs::read(&path) {
+            Ok(bytes) => match bds_core::parse_bds(&bytes) {
+                Ok(file) => {
+                    let profile = match file.header.profile() {
+                        bds_core::Profile::Bds4 => "BDS4",
+                        bds_core::Profile::Bds8 => "BDS8",
+                        bds_core::Profile::Bds16 => "BDS16",
+                    };
+                    self.bds_inspection = Some(format!(
+                        "Valid BDS1 · {} · {} Hz · {}-bit stereo · {} frames · {:.2} s · CRC32 verified",
+                        profile, file.header.sample_rate, file.header.bit_depth,
+                        file.header.frame_count,
+                        file.header.frame_count as f64 / file.header.sample_rate as f64
+                    ));
+                }
+                Err(error) => self.inspection_error = Some(format!("BDS validation failed: {error}")),
+            },
+            Err(error) => self.inspection_error = Some(format!("Cannot read file: {error}")),
+        }
+    }
+
+    fn decode_one_second_preview(&mut self) {
+        let Some(path) = self.selected_path.clone() else { return; };
+        self.decode_preview = None;
+        let result = (|| -> Result<String, String> {
+            let bytes = std::fs::read(&path).map_err(|e| format!("Cannot read file: {e}"))?;
+            let parsed = bds_core::parse_bds(&bytes).map_err(|e| format!("BDS validation failed: {e}"))?;
+            let sample_rate = parsed.header.sample_rate;
+            let target_frames = parsed.header.frame_count.min(sample_rate as u64);
+            let mut decoder = bds_core::decoder::BdsStreamDecoder::new(Cursor::new(bytes))
+                .map_err(|e| format!("Decoder initialization failed: {e}"))?;
+            let mut frames = 0u64;
+            let mut peak = 0.0f64;
+            let mut sum_squares = 0.0f64;
+            while frames < target_frames {
+                let Some(block) = decoder.read_next_block(4096)
+                    .map_err(|e| format!("BDS decode failed: {e}"))? else { break; };
+                let take = (target_frames - frames).min(block.left.len() as u64) as usize;
+                for (&left, &right) in block.left.iter().zip(&block.right).take(take) {
+                    if !left.is_finite() || !right.is_finite() {
+                        return Err("Decoder produced a non-finite PCM sample".to_owned());
+                    }
+                    peak = peak.max(left.abs()).max(right.abs());
+                    sum_squares += left * left + right * right;
+                }
+                frames += take as u64;
+            }
+            if frames == 0 { return Err("Decoder produced no preview frames".to_owned()); }
+            let rms = (sum_squares / (frames as f64 * 2.0)).sqrt();
+            Ok(format!(
+                "Decoded preview: {:.2} s · {} frames · peak {:.6} · RMS {:.6}",
+                frames as f64 / sample_rate as f64, frames, peak, rms
+            ))
+        })();
+        match result {
+            Ok(summary) => self.decode_preview = Some(summary),
+            Err(error) => self.inspection_error = Some(error),
+        }
+    }
+
     fn module_card(ui: &mut egui::Ui, title: &str, description: &str, status: &str) {
         ui.group(|ui| {
             ui.heading(title);
@@ -216,8 +296,13 @@ impl eframe::App for BdsStudioApp {
                     ui.heading("BDS Player");
                     ui.label(&self.selected_file);
                     ui.separator();
-                    ui.label("Planned features: library, queue, playback controls, embedded metadata, artwork and BDS profile inspection.");
-                    ui.label("Native decoder-to-device playback is not connected yet.");
+                    if ui.button("Open BDS file…").clicked() { self.choose_bds_file(); }
+                    ui.label(&self.selected_file);
+                    if let Some(info) = &self.bds_inspection { ui.colored_label(egui::Color32::LIGHT_GREEN, info); }
+                    if let Some(error) = &self.inspection_error { ui.colored_label(egui::Color32::RED, error); }
+                    if self.selected_path.is_some() && ui.button("Decode 1-second PCM preview").clicked() { self.decode_one_second_preview(); }
+                    if let Some(summary) = &self.decode_preview { ui.colored_label(egui::Color32::LIGHT_GREEN, summary); }
+                    ui.label("PCM decoding is connected for bounded preview. Audio-device playback is still under development.");
                     ui.add_space(12.0);
                     self.output_settings(ui);
                 }
