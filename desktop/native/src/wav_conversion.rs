@@ -248,3 +248,55 @@ pub fn convert_wav_to_bds(
         output_bytes,
     })
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hound::{WavWriter, WavSpec};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_path(extension: &str) -> PathBuf {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!(
+            "bds-studio-wav-converter-{}-{nonce}.{extension}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn converts_stereo_pcm_wav_streaming_and_writes_valid_bds1() {
+        let input = unique_path("wav");
+        let output = unique_path("bds");
+        let spec = WavSpec {
+            channels: 2,
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            sample_format: SampleFormat::Int,
+        };
+        {
+            let mut writer = WavWriter::create(&input, spec).unwrap();
+            for frame in 0..2048i32 {
+                let left = ((frame as f64 * 0.031).sin() * 20_000.0) as i16;
+                let right = ((frame as f64 * 0.047).cos() * 18_000.0) as i16;
+                writer.write_sample(left).unwrap();
+                writer.write_sample(right).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+
+        let report = convert_wav_to_bds(&input, &output, Profile::Bds4, 24).unwrap();
+        let bytes = fs::read(&output).unwrap();
+        let parsed = bds_core::parse_bds(&bytes).unwrap();
+        assert_eq!(parsed.header.sample_rate, 44_100);
+        assert_eq!(parsed.header.bit_depth, 24);
+        assert_eq!(parsed.header.osr, 32);
+        assert_eq!(parsed.header.frame_count, 2048);
+        assert_eq!(parsed.metadata["source"]["container"], "WAV");
+        assert_eq!(report.frame_count, 2048);
+        assert_eq!(report.output_path, output);
+
+        fs::remove_file(input).unwrap();
+        fs::remove_file(output).unwrap();
+    }
+}
