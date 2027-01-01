@@ -53,8 +53,8 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 
 
 ## 2027-01-01 — Typography and font import
-- Added a Typography section to Settings with a default-font option and a custom `.ttf` / `.otf` import action.
-- Imported fonts are copied to the user's BDS Studio application-data font directory and the active selection is persisted between launches.
+- Added a Typography section to Settings with a font selector, a default-font option, a catalog of previously imported fonts, and a custom `.ttf` / `.otf` import action.
+- Imported fonts are copied to the user's BDS Studio application-data font directory, can be selected again from the font catalog, and the active selection is persisted between launches.
 - The active custom font is applied to the egui proportional and monospace font families, retaining the default font definitions as fallback.
 - Inspected the supplied `zh-cn.ttf`: internal family `SDK_SC_Web`, style `Heavy`, full name `SDK_SC_Web Heavy`, 33,553 mapped glyphs. This is the planned built-in font candidate.
 - Limitation: the custom import path is implemented, but the actual font binary is not yet bundled in the repository/package. It must be committed as an asset before clean installations can select it as a built-in font.
