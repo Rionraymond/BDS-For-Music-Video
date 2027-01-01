@@ -609,6 +609,9 @@ mod tests {
         ).expect("native FLAC conversion should succeed");
         assert_eq!(report.frame_count, 4096);
         assert_eq!(report.sample_rate, 48_000);
+        // FLAC decode and BDS encode are both included in one continuous
+        // progress scale; completion must reach the full two-pass total.
+        assert_eq!(control.progress(), (8192, 8192));
         let bytes = fs::read(&output).unwrap();
         let parsed = bds_core::parse_bds(&bytes).unwrap();
         assert_eq!(parsed.header.frame_count, 4096);
