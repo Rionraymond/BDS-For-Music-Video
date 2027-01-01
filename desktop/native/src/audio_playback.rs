@@ -12,6 +12,11 @@ fn playback_queue_capacity(sample_rate: u32) -> usize {
     (sample_rate as usize).saturating_mul(PLAYBACK_BUFFER_SECONDS)
 }
 
+fn rendered_frames_to_ns(frames: u64, sample_rate: u32) -> u64 {
+    let nanos = (frames as u128).saturating_mul(1_000_000_000) / sample_rate.max(1) as u128;
+    nanos.min(u64::MAX as u128) as u64
+}
+
 struct SharedAudio {
     queue: VecDeque<[f32; 2]>,
     stopped: bool,
@@ -240,10 +245,7 @@ impl AudioPlayback {
     /// It advances through output underruns (silence) but remains frozen while paused.
     pub fn position_ns(&self) -> Result<u64, String> {
         let state = self.shared.lock().map_err(|_| "Audio state is unavailable".to_owned())?;
-        let nanos = (state.rendered_frames as u128)
-            .saturating_mul(1_000_000_000)
-            / self.sample_rate.max(1) as u128;
-        Ok(nanos.min(u64::MAX as u128) as u64)
+        Ok(rendered_frames_to_ns(state.rendered_frames, self.sample_rate))
     }
 
     pub fn set_paused(&self, paused: bool) {
@@ -289,8 +291,7 @@ mod tests {
         let mut output = [0.0f32; 4];
         render_output(&mut output, 2, &mut state, |value| value);
         assert_eq!(state.rendered_frames, 2);
-        let position = (state.rendered_frames as u128 * 1_000_000_000 / 48_000) as u64;
-        assert_eq!(position, 41_666);
+        assert_eq!(rendered_frames_to_ns(state.rendered_frames, 48_000), 41_666);
 
         state.paused = true;
         let mut silence = [1.0f32; 2];
