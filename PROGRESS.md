@@ -40,3 +40,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Repaired the legacy Tauri portable workflow: it previously launched the CLI from `web/`, where the root-level `src-tauri/` project could not be discovered. The CLI now runs from repository root, and Tauri frontend commands use `npm --prefix web` to match the repository layout.
 - Native, web CI and Tauri portable workflows were triggered again after the fixes. Results are pending; no success is claimed until the jobs finish.
 - The native portable build from the earlier checkpoint passed and produced artifact `BDS-Studio-Portable` (run 53137212467). It is an experimental shell build, not a finished player/converter release.
+
+
+## 2027-01-01 — Windows build checkpoint and Tauri workflow correction
+
+- Native BDS Studio Windows workflow completed successfully on commit `3a145fdb8381555a0efe6525da1285b28063a922`: native tests passed, release executable built, portable ZIP assembled and uploaded.
+- Artifact: `BDS-Studio-Portable`, run `53137893024`, artifact ID `18401640553`. This is still an experimental application shell with BDS file inspection and bounded PCM preview; it is not a qualified full player/converter/video release.
+- Rust workspace tests and web-engine tests both passed in CI run `53137893056`; the FFmpeg fixture dependency is now installed correctly in CI.
+- The separate legacy Tauri build exposed a working-directory mismatch: Tauri runs its frontend command from the `web` directory, so `npm --prefix web` incorrectly resolved to `web/web/package.json`. Corrected `src-tauri/tauri.conf.json` to use `npm run dev` and `npm run build` from that working directory. Fix commit: `9322a591201bd32d6b6d2f74577857077530654f`. The earlier failed run predates this fix; the corrected rerun still needs confirmation.
+- Next implementation sequence: (1) native audio-device discovery and an explicitly compatibility-mode playback proof, (2) bounded background decoding and queue/transport controls, (3) native PCM-to-BDS conversion with BDS4/BDS8/BDS16/Auto selection, (4) metadata/artwork, (5) Windows WASAPI exclusive-mode path and captured-output verification before any bit-perfect claim, (6) native video demux/decode and audio-master synchronization, (7) integrated long-duration and real-music qualification.
+- CPAL is being evaluated only as a cross-platform shared-mode audio backend; it is not evidence of WASAPI exclusive-mode bit-perfect output. No hardware-volume or bit-perfect capability is inferred from a default output device.
