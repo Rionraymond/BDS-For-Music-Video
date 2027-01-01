@@ -167,3 +167,92 @@ impl ClockAnchor {
         Self { media_time_ns, monotonic_time_ns, paused: false }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn time_base_converts_video_pts_and_rejects_invalid_values() {
+        let base = TimeBase::new(1, 90_000).unwrap();
+        assert_eq!(base.ticks_to_ns(90_000), Some(1_000_000_000));
+        assert_eq!(base.ticks_to_ns(-45_000), Some(-500_000_000));
+        assert!(TimeBase::new(0, 90_000).is_none());
+        assert!(TimeBase::new(1, 0).is_none());
+    }
+
+    #[test]
+    fn time_base_reports_nanosecond_overflow() {
+        let base = TimeBase::new(u32::MAX, 1).unwrap();
+        assert_eq!(base.ticks_to_ns(i64::MAX), None);
+    }
+
+    #[test]
+    fn scheduler_waits_presents_and_drops_only_video_frames() {
+        let scheduler = VideoScheduler::new(SchedulerConfig::default());
+        assert_eq!(scheduler.action(102_000_001, 100_000_000),
+            FrameAction::Wait { until_ns: 102_000_001 });
+        assert_eq!(scheduler.action(100_000_000, 100_000_000), FrameAction::Present);
+        assert_eq!(scheduler.action(79_999_999, 100_000_000), FrameAction::DropLate);
+        assert_eq!(scheduler.action(80_000_000, 100_000_000), FrameAction::Present);
+    }
+
+    #[test]
+    fn frame_queue_sorts_decode_order_by_presentation_timestamp() {
+        let mut queue = FrameQueue::new(3).unwrap();
+        queue.push(QueuedFrame { pts_ns: 30, duration_ns: None, payload: "third" }).unwrap();
+        queue.push(QueuedFrame { pts_ns: 10, duration_ns: None, payload: "first" }).unwrap();
+        queue.push(QueuedFrame { pts_ns: 20, duration_ns: None, payload: "second" }).unwrap();
+        let scheduler = VideoScheduler::new(SchedulerConfig {
+            late_tolerance_ns: 100,
+            early_tolerance_ns: 0,
+        });
+        assert_eq!(queue.poll(10, &scheduler),
+            QueuePoll::Ready(QueuedFrame { pts_ns: 10, duration_ns: None, payload: "first" }));
+        assert_eq!(queue.poll(20, &scheduler),
+            QueuePoll::Ready(QueuedFrame { pts_ns: 20, duration_ns: None, payload: "second" }));
+        assert_eq!(queue.poll(30, &scheduler),
+            QueuePoll::Ready(QueuedFrame { pts_ns: 30, duration_ns: None, payload: "third" }));
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn frame_queue_waits_and_drops_late_frames_without_affecting_audio() {
+        let mut queue = FrameQueue::new(2).unwrap();
+        queue.push(QueuedFrame { pts_ns: 100, duration_ns: None, payload: 1 }).unwrap();
+        let scheduler = VideoScheduler::new(SchedulerConfig {
+            late_tolerance_ns: 20,
+            early_tolerance_ns: 2,
+        });
+        assert_eq!(queue.poll(90, &scheduler), QueuePoll::Wait { until_ns: 100 });
+        assert_eq!(queue.poll(121, &scheduler),
+            QueuePoll::Dropped(QueuedFrame { pts_ns: 100, duration_ns: None, payload: 1 }));
+    }
+
+    #[test]
+    fn frame_queue_applies_backpressure_when_full() {
+        let mut queue = FrameQueue::new(1).unwrap();
+        queue.push(QueuedFrame { pts_ns: 10, duration_ns: None, payload: "kept" }).unwrap();
+        let rejected = QueuedFrame { pts_ns: 20, duration_ns: None, payload: "retry" };
+        assert_eq!(queue.push(rejected.clone()), Err(rejected));
+        assert_eq!(queue.len(), 1);
+    }
+
+    #[test]
+    fn clock_anchor_pause_and_resume_do_not_jump() {
+        let anchor = ClockAnchor::reanchor(5_000, 1_000);
+        assert_eq!(anchor.now_ns(4_000), 8_000);
+        let paused = anchor.pause(4_000);
+        assert!(paused.paused);
+        assert_eq!(paused.media_time_ns, 8_000);
+        assert_eq!(paused.now_ns(9_000), 8_000);
+        let resumed = paused.resume(9_000);
+        assert_eq!(resumed.now_ns(10_500), 9_500);
+    }
+
+    #[test]
+    fn clock_anchor_clamps_backwards_monotonic_samples() {
+        let anchor = ClockAnchor::reanchor(7_000, 5_000);
+        assert_eq!(anchor.now_ns(4_000), 7_000);
+    }
+}
