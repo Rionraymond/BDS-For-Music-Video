@@ -58,3 +58,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The active custom font is applied to the egui proportional and monospace font families, retaining the default font definitions as fallback.
 - Inspected the supplied `zh-cn.ttf`: internal family `SDK_SC_Web`, style `Heavy`, full name `SDK_SC_Web Heavy`, 33,553 mapped glyphs. This is the planned built-in font candidate.
 - Limitation: the custom import path is implemented, but the actual font binary is not yet bundled in the repository/package. It must be committed as an asset before clean installations can select it as a built-in font.
+
+ 
+## 2027-01-01 — BDS embedded lyrics support
+- Added a lyrics panel to the browser BDS Player with plain-text, line-synchronized (LRC), and word-timed display modes.
+- Reads lyrics from extensible BDS1 JSON metadata without changing the 44-byte header, payload layout, CRC scope, or .bds extension.
+- Canonical metadata fields: lyrics.plain; lyrics.synced (LRC text or timestamp/text rows); lyrics.word_timed.lines with per-word start/end timestamps. Also accepts top-level lyrics_plain, lyrics_lrc, and lyrics_word_timed aliases.
+- Timed and word-timed lines follow the player's playback clock. Missing lyrics show an explicit empty state.
+- Corrected the Rust crate README metadata limit from 1 MiB to 16 MiB to match MAX_METADATA_SIZE in the BDS1 parser/writer.
+- This adds lyrics display/reading support in the browser player. Native egui player remains a decoder preview and does not yet have full audio playback or lyric rendering.
