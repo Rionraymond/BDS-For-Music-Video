@@ -325,4 +325,81 @@ mod tests {
         fs::remove_file(input).unwrap();
         fs::remove_file(output).unwrap();
     }
+
+    fn assert_valid_conversion(input: &Path, output: &Path, profile: Profile, output_depth: u8, expected_frames: u64) {
+        let report = convert_wav_to_bds(input, output, profile, output_depth).unwrap();
+        assert_eq!(report.frame_count, expected_frames);
+        let bytes = fs::read(output).unwrap();
+        let parsed = bds_core::parse_bds(&bytes).unwrap();
+        assert_eq!(parsed.header.frame_count, expected_frames);
+        assert_eq!(parsed.header.osr, match profile {
+            Profile::Bds4 => 32,
+            Profile::Bds8 => 64,
+            Profile::Bds16 => 128,
+        });
+        assert_eq!(parsed.header.bit_depth, output_depth);
+        let mut decoder = bds_core::decoder::BdsStreamDecoder::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut decoded = 0u64;
+        while let Some(block) = decoder.read_next_block(257).unwrap() {
+            assert!(block.left.iter().chain(&block.right).all(|sample| sample.is_finite()));
+            decoded += block.left.len() as u64;
+        }
+        assert_eq!(decoded, expected_frames);
+    }
+
+    #[test]
+    fn converts_stereo_24_bit_pcm_wav() {
+        let input = unique_path("wav");
+        let output = unique_path("bds");
+        let spec = WavSpec { channels: 2, sample_rate: 48_000, bits_per_sample: 24, sample_format: SampleFormat::Int };
+        {
+            let mut writer = WavWriter::create(&input, spec).unwrap();
+            for i in 0..1024i32 {
+                writer.write_sample(((i * 7919) % 7_000_000) - 3_500_000).unwrap();
+                writer.write_sample(((i * 3571) % 6_000_000) - 3_000_000).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+        assert_valid_conversion(&input, &output, Profile::Bds8, 24, 1024);
+        fs::remove_file(input).unwrap();
+        fs::remove_file(output).unwrap();
+    }
+
+    #[test]
+    fn converts_stereo_32_bit_pcm_wav() {
+        let input = unique_path("wav");
+        let output = unique_path("bds");
+        let spec = WavSpec { channels: 2, sample_rate: 96_000, bits_per_sample: 32, sample_format: SampleFormat::Int };
+        {
+            let mut writer = WavWriter::create(&input, spec).unwrap();
+            for i in 0..1024i32 {
+                writer.write_sample(i.wrapping_mul(1_000_003)).unwrap();
+                writer.write_sample(i.wrapping_mul(-700_001)).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+        assert_valid_conversion(&input, &output, Profile::Bds16, 24, 1024);
+        fs::remove_file(input).unwrap();
+        fs::remove_file(output).unwrap();
+    }
+
+    #[test]
+    fn converts_stereo_float32_wav_without_clipping() {
+        let input = unique_path("wav");
+        let output = unique_path("bds");
+        let spec = WavSpec { channels: 2, sample_rate: 44_100, bits_per_sample: 32, sample_format: SampleFormat::Float };
+        {
+            let mut writer = WavWriter::create(&input, spec).unwrap();
+            for i in 0..1024 {
+                let phase = i as f32 * 0.017;
+                writer.write_sample(phase.sin() * 0.95).unwrap();
+                writer.write_sample(phase.cos() * 0.85).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+        assert_valid_conversion(&input, &output, Profile::Bds4, 16, 1024);
+        fs::remove_file(input).unwrap();
+        fs::remove_file(output).unwrap();
+    }
+
 }
