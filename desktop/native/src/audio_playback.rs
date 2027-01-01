@@ -18,6 +18,7 @@ struct SharedAudio {
     paused: bool,
     gain: f32,
     finished: bool,
+    rendered_frames: u64,
     error: Option<String>,
 }
 
@@ -38,6 +39,7 @@ fn render_output<T: Copy>(
             frame.fill(convert(0.0));
             continue;
         }
+        state.rendered_frames = state.rendered_frames.saturating_add(1);
         let sample = state.queue.pop_front().unwrap_or([0.0, 0.0]);
         let left = sample[0] * state.gain;
         let right = sample[1] * state.gain;
@@ -99,6 +101,7 @@ impl AudioPlayback {
             paused: false,
             gain: 1.0,
             finished: false,
+            rendered_frames: 0,
             error: None,
         }));
 
@@ -233,6 +236,16 @@ impl AudioPlayback {
 
     pub fn sample_rate(&self) -> u32 { self.sample_rate }
 
+    /// Audio output position derived from frames consumed by the device callback.
+    /// It advances through output underruns (silence) but remains frozen while paused.
+    pub fn position_ns(&self) -> Result<u64, String> {
+        let state = self.shared.lock().map_err(|_| "Audio state is unavailable".to_owned())?;
+        let nanos = (state.rendered_frames as u128)
+            .saturating_mul(1_000_000_000)
+            / self.sample_rate.max(1) as u128;
+        Ok(nanos.min(u64::MAX as u128) as u64)
+    }
+
     pub fn set_paused(&self, paused: bool) {
         if let Ok(mut state) = self.shared.lock() { state.paused = paused; }
     }
@@ -261,6 +274,30 @@ impl Drop for AudioPlayback {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_master_position_tracks_rendered_frames_and_stops_while_paused() {
+        let mut state = SharedAudio {
+            queue: VecDeque::from([[0.1, 0.1], [0.2, 0.2]]),
+            stopped: false,
+            paused: false,
+            gain: 1.0,
+            finished: false,
+            rendered_frames: 0,
+            error: None,
+        };
+        let mut output = [0.0f32; 4];
+        render_output(&mut output, 2, &mut state, |value| value);
+        assert_eq!(state.rendered_frames, 2);
+        let position = (state.rendered_frames as u128 * 1_000_000_000 / 48_000) as u64;
+        assert_eq!(position, 41_666);
+
+        state.paused = true;
+        let mut silence = [1.0f32; 2];
+        render_output(&mut silence, 2, &mut state, |value| value);
+        assert_eq!(state.rendered_frames, 2);
+        assert_eq!(silence, [0.0, 0.0]);
+    }
 
     #[test]
     fn playback_buffer_capacity_is_ten_seconds_at_common_sample_rates() {
