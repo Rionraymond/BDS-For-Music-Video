@@ -30,9 +30,10 @@ impl ConversionControl {
     pub fn progress(&self) -> (u64, u64) {
         (self.processed_frames.load(Ordering::Acquire), self.total_frames.load(Ordering::Acquire))
     }
-    fn is_cancelled(&self) -> bool { self.cancelled.load(Ordering::Acquire) }
+    pub fn is_cancelled(&self) -> bool { self.cancelled.load(Ordering::Acquire) }
     fn set_total(&self, total: u64) { self.total_frames.store(total, Ordering::Release); }
     fn add_processed(&self, frames: u64) { self.processed_frames.fetch_add(frames, Ordering::AcqRel); }
+    fn reset_progress(&self) { self.processed_frames.store(0, Ordering::Release); }
 }
 
 #[derive(Debug, Clone)]
@@ -133,6 +134,117 @@ fn convert_float_samples<R: Read + Seek>(
         return Err(format!("WAV frame count changed while reading: expected {expected_frames}, got {frames}"));
     }
     Ok(())
+}
+
+/// Decode stereo FLAC incrementally, preserving its integer PCM precision and tags.
+pub fn convert_flac_to_bds_controlled(
+    input_path: &Path,
+    output_path: &Path,
+    profile: Profile,
+    output_bit_depth: u8,
+    control: &ConversionControl,
+) -> Result<ConversionReport, String> {
+    if input_path == output_path {
+        return Err("Input and output paths must be different".to_owned());
+    }
+    let mut reader = FlacReader::open(input_path)
+        .map_err(|error| format!("Cannot open FLAC source: {error}"))?;
+    let info = reader.streaminfo();
+    if info.channels != 2 {
+        return Err(format!("Only stereo FLAC is supported; source has {} channels", info.channels));
+    }
+    if !matches!(info.bits_per_sample, 16 | 24 | 32) {
+        return Err(format!("Unsupported FLAC bit depth: {}", info.bits_per_sample));
+    }
+    let frames = info.samples.ok_or_else(|| "FLAC has no declared total sample count".to_owned())?;
+    if frames == 0 { return Err("FLAC source contains no audio frames".to_owned()); }
+    control.set_total(frames);
+    if control.is_cancelled() { return Err("Conversion cancelled by user".to_owned()); }
+
+    let mut tags = serde_json::Map::new();
+    for (key, value) in reader.tags() {
+        let key = key.to_ascii_uppercase();
+        if let Some(existing) = tags.get_mut(&key) {
+            if existing.is_array() {
+                existing.as_array_mut().unwrap().push(json!(value));
+            } else {
+                let first = existing.take();
+                *existing = json!([first, value]);
+            }
+        } else {
+            tags.insert(key, json!(value));
+        }
+    }
+
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| format!("System clock error: {error}"))?.as_nanos();
+    let mut decoded_wav = output_path.to_path_buf();
+    decoded_wav.set_extension(format!("flac-decode-{}-{nonce}.wav", std::process::id()));
+    let spec = WavSpec {
+        channels: 2,
+        sample_rate: info.sample_rate,
+        bits_per_sample: info.bits_per_sample as u16,
+        sample_format: SampleFormat::Int,
+    };
+
+    let decode_result = (|| -> Result<(), String> {
+        let mut writer = hound::WavWriter::create(&decoded_wav, spec)
+            .map_err(|error| format!("Cannot create temporary FLAC PCM: {error}"))?;
+        let mut samples = reader.samples();
+        let mut decoded_frames = 0u64;
+        loop {
+            if control.is_cancelled() {
+                return Err("Conversion cancelled by user".to_owned());
+            }
+            let mut block_frames = 0u64;
+            for _ in 0..BLOCK_FRAMES {
+                let Some(left) = samples.next() else { break };
+                let left = left.map_err(|error| format!("FLAC decode error: {error}"))?;
+                let right = samples.next()
+                    .ok_or_else(|| "FLAC ended between stereo samples".to_owned())?
+                    .map_err(|error| format!("FLAC decode error: {error}"))?;
+                writer.write_sample(left)
+                    .map_err(|error| format!("Cannot write temporary FLAC PCM: {error}"))?;
+                writer.write_sample(right)
+                    .map_err(|error| format!("Cannot write temporary FLAC PCM: {error}"))?;
+                block_frames += 1;
+            }
+            if block_frames == 0 { break; }
+            decoded_frames += block_frames;
+            control.add_processed(block_frames);
+        }
+        if decoded_frames != frames {
+            return Err(format!("FLAC frame count mismatch: expected {frames}, decoded {decoded_frames}"));
+        }
+        writer.finalize()
+            .map_err(|error| format!("Cannot finalize temporary FLAC PCM: {error}"))?;
+        Ok(())
+    })();
+
+    if let Err(error) = decode_result {
+        remove_if_exists(&decoded_wav);
+        return Err(error);
+    }
+    if control.is_cancelled() {
+        remove_if_exists(&decoded_wav);
+        return Err("Conversion cancelled by user".to_owned());
+    }
+
+    control.reset_progress();
+    let original_name = input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.flac");
+    let result = convert_wav_to_bds_with_source_metadata(
+        &decoded_wav,
+        output_path,
+        profile,
+        output_bit_depth,
+        control,
+        "FLAC",
+        serde_json::Value::Object(tags),
+        Some(original_name),
+    );
+    remove_if_exists(&decoded_wav);
+    result
 }
 
 fn remove_if_exists(path: &Path) {
