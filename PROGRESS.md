@@ -237,3 +237,14 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The latest previously completed Windows portable build on commit f5a88008 passed (run 53162444156) and produced the experimental BDS-Studio-Portable artifact. The later source changes still require their own Windows workflow to pass.
 - The native Video workspace remains a shell only: native MP4 demux, video decoding, frame presentation, seek and A/V synchronization are not yet integrated. The existing browser MP4 tool provides bounded metadata/timestamp diagnostics, not a finished native video player.
 - No real user FLAC music file or physical Windows audio device has been tested in this environment. BDS16 listening/measurement qualification and bit-perfect output qualification remain open.
+
+
+## 2027-01-01 — Native MP4 container inspection milestone
+
+- Added a bounded MP4 metadata inspector in `desktop/native/src/video_inspection.rs`. It reads the top-level `ftyp` and `moov` atoms without loading the complete video file into memory.
+- The inspector extracts the major/compatible brands, movie duration, track handlers, track IDs, dimensions and media time bases/durations where present.
+- Added atom-boundary, truncation, nesting-depth and metadata-size checks; the `moov` payload is capped at 32 MiB before allocation.
+- Connected the inspector to the unified BDS Studio Video workspace with an MP4/M4V/MOV file picker and visible container/track summary.
+- Added tests for valid MP4 brand/duration parsing, malformed/truncated files and oversized metadata rejection.
+- Scope is deliberately limited: this is container metadata inspection, not sample-table demux, compressed packet extraction, audio/video decoding, rendering or playback. Fragmented MP4 without a conventional `moov` is not supported by this inspector.
+- Validation is pending on the exact main commit `7f27d1095bdbfeece695bcd8d4c94ac590270aeb`; Windows portable, Rust/web and reference-workbench workflows have been triggered.
