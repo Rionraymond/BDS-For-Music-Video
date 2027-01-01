@@ -304,7 +304,7 @@ impl BdsStudioApp {
             return;
         }
         let Some(input_path) = rfd::FileDialog::new()
-            .add_filter("PCM WAV audio", &["wav", "wave"])
+            .add_filter("Supported audio", &["wav", "wave", "flac"])
             .pick_file() else { return; };
         let suggested_name = input_path.file_stem()
             .and_then(|name| name.to_str())
@@ -324,9 +324,17 @@ impl BdsStudioApp {
         self.converter_receiver = Some(receiver);
         self.converter_status = Some(format!("Preparing {} → BDS conversion…", input_path.display()));
         thread::spawn(move || {
-            let result = wav_conversion::convert_wav_to_bds_controlled(
-                &input_path, &output_path, profile, bit_depth, &worker_control,
-            );
+            let is_flac = input_path.extension().and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case("flac")).unwrap_or(false);
+            let result = if is_flac {
+                wav_conversion::convert_flac_to_bds_controlled(
+                    &input_path, &output_path, profile, bit_depth, &worker_control,
+                )
+            } else {
+                wav_conversion::convert_wav_to_bds_controlled(
+                    &input_path, &output_path, profile, bit_depth, &worker_control,
+                )
+            };
             let _ = sender.send(result);
         });
     }
@@ -651,7 +659,7 @@ impl eframe::App for BdsStudioApp {
                     ui.label("Conversion workspace");
                     ui.separator();
                     ui.label("Planned pipeline: source selection → format inspection → BDS profile selection (BDS4 / BDS8 / BDS16 / Auto) → conversion → integrity verification.");
-                    ui.label("Convert stereo PCM WAV into the existing BDS1 .bds container using bounded-memory streaming. FLAC, multichannel WAV and other source formats are not supported by this first native converter.");
+                    ui.label("Convert stereo PCM WAV or FLAC into the existing BDS1 .bds container. FLAC integer samples and Vorbis tags are preserved through a bounded-memory decode stage; multichannel audio is not yet supported.");
                     ui.horizontal(|ui| {
                         ui.label("Profile:");
                         egui::ComboBox::from_id_salt("converter_profile")
@@ -674,7 +682,7 @@ impl eframe::App for BdsStudioApp {
                             });
                     });
                     let running = self.converter_receiver.is_some();
-                    if ui.add_enabled(!running, egui::Button::new("Convert WAV to BDS…")).clicked() {
+                    if ui.add_enabled(!running, egui::Button::new("Convert audio to BDS…")).clicked() {
                         self.start_wav_conversion();
                     }
                     if let Some(status) = &self.converter_status {
@@ -697,7 +705,7 @@ impl eframe::App for BdsStudioApp {
                         }
                     }
                     ui.add_space(8.0);
-                    ui.weak("Input support: stereo integer PCM WAV (16/24/32-bit) or IEEE float32 WAV. Float samples outside [-1, 1] are rejected; no clipping is applied.");
+                    ui.weak("Input support: stereo integer PCM WAV (16/24/32-bit), IEEE float32 WAV, and stereo FLAC (16/24/32-bit). No resampling, normalization or clipping is applied.");
                 }
                 ModulePage::Player => {
                     ui.heading("BDS Player");
