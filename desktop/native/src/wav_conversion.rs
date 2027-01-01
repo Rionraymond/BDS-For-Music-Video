@@ -17,6 +17,103 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const BLOCK_FRAMES: usize = 4096;
 
+const MAX_FLAC_METADATA_SCAN_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_ARTWORK_BYTES: usize = 10 * 1024 * 1024;
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let a = chunk[0] as u32;
+        let b = *chunk.get(1).unwrap_or(&0) as u32;
+        let d = *chunk.get(2).unwrap_or(&0) as u32;
+        let value = (a << 16) | (b << 8) | d;
+        output.push(TABLE[((value >> 18) & 63) as usize] as char);
+        output.push(TABLE[((value >> 12) & 63) as usize] as char);
+        output.push(if chunk.len() > 1 { TABLE[((value >> 6) & 63) as usize] as char } else { '=' });
+        output.push(if chunk.len() > 2 { TABLE[(value & 63) as usize] as char } else { '=' });
+    }
+    output
+}
+
+fn parse_flac_picture_block(block: &[u8]) -> Result<Option<serde_json::Value>, String> {
+    let mut cursor = 0usize;
+    let read_u32 = |cursor: &mut usize| -> Result<u32, String> {
+        let end = cursor.checked_add(4).ok_or("FLAC picture offset overflow")?;
+        let bytes = block.get(*cursor..end).ok_or("Truncated FLAC picture block")?;
+        *cursor = end;
+        Ok(u32::from_be_bytes(bytes.try_into().unwrap()))
+    };
+    let read_text = |cursor: &mut usize| -> Result<String, String> {
+        let length = read_u32(cursor)? as usize;
+        let end = cursor.checked_add(length).ok_or("FLAC picture text offset overflow")?;
+        let bytes = block.get(*cursor..end).ok_or("Truncated FLAC picture text")?;
+        *cursor = end;
+        String::from_utf8(bytes.to_vec()).map_err(|_| "FLAC picture text is not valid UTF-8".to_owned())
+    };
+    let picture_type = read_u32(&mut cursor)?;
+    let mime_type = read_text(&mut cursor)?;
+    let description = read_text(&mut cursor)?;
+    let width = read_u32(&mut cursor)?;
+    let height = read_u32(&mut cursor)?;
+    let color_depth = read_u32(&mut cursor)?;
+    let colors = read_u32(&mut cursor)?;
+    let data_length = read_u32(&mut cursor)? as usize;
+    let end = cursor.checked_add(data_length).ok_or("FLAC picture data offset overflow")?;
+    let data = block.get(cursor..end).ok_or("Truncated FLAC picture image data")?;
+    if end != block.len() { return Err("FLAC picture block has trailing bytes".to_owned()); }
+    if data.is_empty() || data.len() > MAX_ARTWORK_BYTES { return Ok(None); }
+    let mime = mime_type.trim().to_ascii_lowercase();
+    if !matches!(mime.as_str(), "image/jpeg" | "image/jpg" | "image/png" | "image/webp" | "image/gif" | "image/avif") {
+        return Ok(None);
+    }
+    Ok(Some(json!({
+        "type": picture_type,
+        "mime_type": mime,
+        "description": description,
+        "width": width,
+        "height": height,
+        "color_depth": color_depth,
+        "colors": colors,
+        "data_base64": encode_base64(data)
+    })))
+}
+
+fn extract_flac_picture(input_path: &Path) -> Result<Option<serde_json::Value>, String> {
+    let mut file = File::open(input_path).map_err(|e| format!("Cannot inspect FLAC metadata: {e}"))?;
+    let file_len = file.metadata().map_err(|e| format!("Cannot inspect FLAC file: {e}"))?.len();
+    let mut signature = [0u8; 4];
+    file.read_exact(&mut signature).map_err(|e| format!("Cannot read FLAC signature: {e}"))?;
+    if &signature != b"fLaC" { return Ok(None); }
+    let mut scanned = 4u64;
+    let mut selected: Option<serde_json::Value> = None;
+    loop {
+        let mut header = [0u8; 4];
+        file.read_exact(&mut header).map_err(|e| format!("Truncated FLAC metadata header: {e}"))?;
+        scanned = scanned.saturating_add(4);
+        let is_last = header[0] & 0x80 != 0;
+        let block_type = header[0] & 0x7f;
+        let size = ((header[1] as usize) << 16) | ((header[2] as usize) << 8) | header[3] as usize;
+        scanned = scanned.saturating_add(size as u64);
+        if scanned > MAX_FLAC_METADATA_SCAN_BYTES || scanned > file_len {
+            return Err("FLAC metadata exceeds the 32 MiB scan limit or file length".to_owned());
+        }
+        if block_type == 6 {
+            let mut block = vec![0u8; size];
+            file.read_exact(&mut block).map_err(|e| format!("Truncated FLAC picture block: {e}"))?;
+            if let Some(picture) = parse_flac_picture_block(&block)? {
+                let is_front = picture["type"].as_u64() == Some(3);
+                if selected.is_none() || is_front { selected = Some(picture); }
+            }
+        } else {
+            file.seek(SeekFrom::Current(size as i64))
+                .map_err(|e| format!("Cannot skip FLAC metadata block: {e}"))?;
+        }
+        if is_last { break; }
+    }
+    Ok(selected)
+}
+
 /// Shared conversion state. Cancellation is checked between PCM blocks.
 #[derive(Debug, Default)]
 pub struct ConversionControl {
@@ -241,6 +338,7 @@ pub fn convert_flac_to_bds_controlled(
         "FLAC",
         serde_json::Value::Object(tags),
         Some(original_name),
+        extract_flac_picture(input_path)?,
     );
     remove_if_exists(&decoded_wav);
     result
@@ -268,7 +366,7 @@ pub fn convert_wav_to_bds_controlled(
     output_bit_depth: u8,
     control: &ConversionControl,
 ) -> Result<ConversionReport, String> {
-    convert_wav_to_bds_with_source_metadata(input_path, output_path, profile, output_bit_depth, control, "WAV", json!({}), None)
+    convert_wav_to_bds_with_source_metadata(input_path, output_path, profile, output_bit_depth, control, "WAV", json!({}), None, None)
 }
 
 fn convert_wav_to_bds_with_source_metadata(
@@ -280,6 +378,7 @@ fn convert_wav_to_bds_with_source_metadata(
     source_container: &str,
     source_tags: serde_json::Value,
     original_file_name: Option<&str>,
+    album_art: Option<serde_json::Value>,
 ) -> Result<ConversionReport, String> {
     if !matches!(output_bit_depth, 16 | 24) {
         return Err("BDS output bit depth must be 16 or 24".to_owned());
@@ -319,7 +418,7 @@ fn convert_wav_to_bds_with_source_metadata(
     }
 
     let file_name = original_file_name.unwrap_or_else(|| input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.wav"));
-    let metadata = json!({
+    let mut metadata = json!({
         "source": {
             "container": source_container,
             "tags": source_tags,
@@ -335,6 +434,9 @@ fn convert_wav_to_bds_with_source_metadata(
             "block_frames": BLOCK_FRAMES
         }
     });
+    if let Some(artwork) = album_art {
+        metadata.as_object_mut().unwrap().insert("album_art".to_owned(), artwork);
+    }
     let mut encoder = BdsStreamEncoder::new(
         profile, spec.sample_rate, output_bit_depth, frame_count, metadata,
     ).map_err(|error| format!("Cannot initialize BDS encoder: {error}"))?;
