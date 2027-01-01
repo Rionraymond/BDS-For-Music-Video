@@ -4,6 +4,8 @@ use eframe::egui;
 use std::path::PathBuf;
 use std::io::Cursor;
 
+mod audio_devices;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
 
@@ -76,6 +78,9 @@ struct BdsStudioApp {
     font_status: Option<String>,
     font_initialized: bool,
     available_fonts: Vec<(String, PathBuf)>,
+    audio_devices_initialized: bool,
+    output_devices: Vec<audio_devices::OutputDeviceInfo>,
+    output_device_status: Option<String>,
 }
 
 impl Default for BdsStudioApp {
@@ -108,6 +113,9 @@ impl Default for BdsStudioApp {
             font_status: None,
             font_initialized: false,
             available_fonts: Vec::new(),
+            audio_devices_initialized: false,
+            output_devices: Vec::new(),
+            output_device_status: None,
         }
     }
 }
@@ -358,7 +366,52 @@ impl BdsStudioApp {
         });
     }
 
+    fn refresh_output_devices(&mut self) {
+        match audio_devices::enumerate_output_devices() {
+            Ok(devices) => {
+                let count = devices.len();
+                self.output_devices = devices;
+                self.output_device_status = Some(format!("Detected {count} audio output device(s)."));
+            }
+            Err(error) => {
+                self.output_devices.clear();
+                self.output_device_status = Some(error);
+            }
+        }
+    }
+
+    fn audio_device_settings(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Audio output devices");
+        if ui.button("Refresh output devices").clicked() {
+            self.refresh_output_devices();
+        }
+        if let Some(status) = &self.output_device_status {
+            ui.weak(status);
+        }
+        if self.output_devices.is_empty() {
+            ui.label("No output devices listed yet. Refresh the device list or check the Windows audio service.");
+        } else {
+            let devices = self.output_devices.clone();
+            for device in devices {
+                ui.group(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.strong(&device.name);
+                        if device.is_default {
+                            ui.colored_label(egui::Color32::LIGHT_GREEN, "Default");
+                        }
+                    });
+                    for config in &device.supported_configs {
+                        ui.weak(config);
+                    }
+                });
+            }
+        }
+        ui.weak("Discovery only: listing a device and its reported formats does not open an audio stream or prove exclusive/bit-perfect output.");
+    }
+
     fn output_settings(&mut self, ui: &mut egui::Ui) {
+        self.audio_device_settings(ui);
+        ui.separator();
         ui.heading("Audio output policy");
         ui.label("Automatic policy: verified hardware volume keeps bit-perfect output; software volume uses the DAC maximum rate in compatibility mode.");
         ui.horizontal(|ui| {
