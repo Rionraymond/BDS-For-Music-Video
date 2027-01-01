@@ -329,17 +329,24 @@ pub fn convert_flac_to_bds_controlled(
     }
 
     let original_name = input_path.file_name().and_then(|name| name.to_str()).unwrap_or("audio.flac");
-    let result = convert_wav_to_bds_with_source_metadata(
-        &decoded_wav,
-        output_path,
-        profile,
-        output_bit_depth,
-        control,
-        "FLAC",
-        serde_json::Value::Object(tags),
-        Some(original_name),
-        extract_flac_picture(input_path)?,
-    );
+    // Artwork is parsed only after the bounded FLAC decode has completed. Keep
+    // temporary PCM cleanup on this error path too: `?` in a function argument
+    // would otherwise return before `remove_if_exists` runs.
+    let artwork = extract_flac_picture(input_path);
+    let result = match artwork {
+        Ok(artwork) => convert_wav_to_bds_with_source_metadata(
+            &decoded_wav,
+            output_path,
+            profile,
+            output_bit_depth,
+            control,
+            "FLAC",
+            serde_json::Value::Object(tags),
+            Some(original_name),
+            artwork,
+        ),
+        Err(error) => Err(error),
+    };
     remove_if_exists(&decoded_wav);
     result
 }
