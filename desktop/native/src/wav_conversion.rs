@@ -263,6 +263,10 @@ pub fn convert_wav_to_bds_controlled(
         return Err(error);
     }
     drop(output);
+    if control.is_cancelled() {
+        remove_if_exists(&temporary_path);
+        return Err("Conversion cancelled by user".to_owned());
+    }
 
     let backup_path = output_path.with_extension(format!("{extension}.backup-{}", std::process::id()));
     let had_existing_output = output_path.exists();
@@ -438,6 +442,29 @@ mod tests {
         assert_valid_conversion(&input, &output, Profile::Bds4, 16, 1024);
         fs::remove_file(input).unwrap();
         fs::remove_file(output).unwrap();
+    }
+
+    #[test]
+    fn cancellation_before_conversion_does_not_create_output() {
+        let input = unique_path("wav");
+        let output = unique_path("bds");
+        let spec = WavSpec { channels: 2, sample_rate: 48_000, bits_per_sample: 16, sample_format: SampleFormat::Int };
+        {
+            let mut writer = WavWriter::create(&input, spec).unwrap();
+            for _ in 0..8192 {
+                writer.write_sample(1234i16).unwrap();
+                writer.write_sample(-1234i16).unwrap();
+            }
+            writer.finalize().unwrap();
+        }
+        let control = ConversionControl::new();
+        control.cancel();
+        let result = convert_wav_to_bds_controlled(&input, &output, Profile::Bds4, 16, &control);
+        assert!(result.unwrap_err().contains("cancelled"));
+        assert!(!output.exists());
+        let partial = output.with_extension("bds.partial");
+        assert!(!partial.exists());
+        fs::remove_file(input).unwrap();
     }
 
 }
