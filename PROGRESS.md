@@ -155,3 +155,14 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Validation: expanded format-coverage CI passed on commit 04bec0a0c1c2c497af1737b95b117d1b231c6dd3 (native Windows run 53149123518, Rust/web run 53149123466). The cancellation/progress implementation is on aeeeeffe7a2893b19f2ca1847db6c8dcedd9057c; its Windows native, Rust/web and reference-workbench workflows are running. Do not mark this stage complete until those workflows finish.
 - Remaining planned work: native FLAC decoding and tests; richer metadata/artwork preservation; queueing and cancellation race tests; native video demux/decode and A/V synchronization; real-world Windows device playback and media qualification. FLAC and video playback remain unsupported in the native app until those implementations and tests land.
 
+
+## 2027-01-01 — Native stereo FLAC integration
+
+- Added Claxon as a pure-Rust FLAC decoder dependency and implemented a stereo FLAC conversion path for 16/24/32-bit integer sources.
+- FLAC samples are decoded incrementally in bounded blocks to a temporary PCM WAV stream, then passed to the existing BDS1 streaming encoder. No sample-rate conversion, normalization or clipping is applied.
+- Vorbis comments are copied into the BDS JSON source metadata; the original FLAC filename and source-container identity are retained.
+- Added FLAC to the native Converter file picker and dispatches .flac inputs through the FLAC decoder path.
+- Explicit limitations: only stereo FLAC is accepted; a declared total sample count is required; embedded FLAC picture blocks/artwork are not yet extracted; multichannel FLAC, DSF/DSD and real-music quality qualification remain outstanding.
+- CI evidence: the native Windows build and Rust/web workflow for commit 01ccfd5e succeeded (Windows run 53153687528; Rust/web run 53153687620). The UI integration commit 59e1cd84 has Rust/web run 53153717589 succeeded; Windows run 53153717681 and reference-workbench run 53153717614 were still in progress at the last check.
+- Follow-up documentation was corrected in commit 027eb23c so README support statements match the current implementation.
+- Do not call FLAC fully qualified until fixture-based decode/conversion tests and real FLAC music-file tests pass. Do not call BDS16 quality-qualified until real-music listening/measurement tests are performed.
