@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090a0d" />
+    <meta name="description" content="Local BDS audio converter for WAV, DSF, FLAC and BDS files." />
+    <title>BDS Studio · Converter</title>
+    <link rel="stylesheet" href="./src/converter.css" />
+  </head>
+  <body>
+    <main class="converter-shell">
+      <header class="topbar">
+        <a class="brand" href="./index.html"><span class="brand-mark">B</span><span>BDS <b>STUDIO</b></span></a>
+        <a class="back-link" href="./player.html">Open player</a>
+      </header>
+      <section class="intro">
+        <p class="eyebrow">UNIFIED AUDIO ENGINE</p>
+        <h1>Audio Converter</h1>
+        <p>Convert WAV, DSF and FLAC to BDS1, or decode BDS1 to PCM WAV. Processing stays on this device.</p>
+      </section>
+      <section class="converter-card">
+        <label class="drop-zone" for="source-file">
+          <span class="drop-icon">＋</span>
+          <strong id="file-label">Choose an audio file</strong>
+          <span>Supported input: .wav · .dsf · .flac · .ogg / .oga · .bds</span>
+        </label>
+        <input id="source-file" type="file" accept=".wav,.dsf,.flac,.ogg,.oga,.bds,audio/wav,audio/flac,audio/ogg" />
+        <div class="selected-file" id="selected-file">No file selected</div>
+        <div class="profile-control">
+          <label for="bds-profile">BDS encoding profile</label>
+          <select id="bds-profile">
+            <option value="auto">Automatic (recommended)</option>
+            <option value="BDS4">BDS4 · OSR32</option>
+            <option value="BDS8">BDS8 · OSR64</option>
+            <option value="BDS16">BDS16 · OSR128 (experimental)</option>
+          </select>
+          <p id="profile-help">Automatic: BDS4 below 192 kHz, BDS8 from 192–383.999 kHz, BDS16 from 384 kHz. DSF conversion currently uses BDS8.</p>
+        </div>
+        <button id="convert" disabled>Start conversion</button>
+        <div class="progress-track" aria-hidden="true"><div id="progress-fill"></div></div>
+        <p id="status" role="status" aria-live="polite">Select a file to begin.</p>
+        <a id="download" hidden>Download converted file</a>
+      </section>
+      <section class="notes">
+        <h2>Current conversion paths</h2>
+        <ul>
+          <li>WAV PCM → BDS4/BDS8/BDS16 using the native Rust/WASM encoder; manual BDS16 supports 44.1 kHz through 1.536 MHz.</li>
+          <li>DSF DSD64/128/256/512 → PCM → selectable BDS8/BDS16 (manual BDS4 is rejected at mapped rates ≥192 kHz).</li>
+          <li>FLAC/Ogg FLAC (mono, stereo or up to 8 channels) → streamed PCM → stereo BDS4/BDS8/BDS16, with Vorbis comments and embedded artwork imported into metadata.</li>
+          <li>BDS1 → PCM WAV using the BDS decoder.</li>
+        </ul>
+        <p>FLAC audio is decoded incrementally and large output is streamed to a selected file or temporary browser storage. Mono/multichannel sources are mapped to stereo; LFE is omitted and fixed headroom normalization prevents coherent-sum clipping. BDS1 metadata is limited to 16 MiB by the current application budget; artwork is retained when it fits. If browser file storage is unavailable, the in-memory fallback depends on available device memory.</p>
+      </section>
+    </main>
+    <script type="module" src="./src/converter.js"></script>
+  </body>
+</html>

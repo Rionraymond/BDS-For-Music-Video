@@ -1,29 +1,21 @@
-# BDS Video Progress
+# BDS Studio Progress
 
-## Current phase: 0 — repository and architecture baseline
-
-- [x] Repository created.
-- [x] Native extension selected: .vbds.
-- [x] Native signature selected: VBDS.
-- [x] Existing BDS Music .bds / BDS1 compatibility protected by design.
-- [x] Initial A/V synchronization targets documented.
-- [ ] Confirm and freeze VBDS binary layout.
-- [ ] Define timestamp timebase, track IDs, and index strategy.
-- [ ] Select implementation language and media backend.
-- [ ] Add container reader/writer and unit tests.
-- [ ] Integrate BDS audio through the existing BDS Audio Engine.
-- [ ] Add AAC-LC compatibility track.
-- [ ] Add MP4 import/export path.
-- [ ] Implement player scheduling, seeking, and adaptive buffering.
-- [ ] Run synchronization and long-duration qualification.
+## Unified native desktop application — started
+- [x] Define one-app product direction: BDS Converter, BDS Player and BDS Video in one Windows application.
+- [x] Add native Rust/egui application shell with shared navigation: Overview, Converter, Player, Video and Settings.
+- [x] Keep converter, player and video workspaces modular within one application; engines remain independently testable.
+- [x] Add initial output-policy preview: verified hardware-volume path preserves source rate and bit-perfect signal policy; software-volume path uses compatibility policy and DAC maximum output rate.
+- [x] Document portable-first distribution: one Windows portable package, followed later by one installer.
+- [ ] Connect native file selection and common media/library services.
+- [ ] Integrate BDS encoder into the Converter workspace and add conversion job management.
+- [ ] Integrate BDS decoder and supported audio formats into the Player workspace.
+- [ ] Implement actual Windows DAC capability and hardware-volume detection.
+- [ ] Implement software volume and resampling in the compatibility audio backend.
+- [ ] Implement WASAPI exclusive-mode output and captured-output bit-perfect verification.
+- [ ] Integrate native video demux and decoding in the Video workspace.
+- [ ] Connect video presentation to the audio-master A/V synchronization clock.
+- [ ] Add end-to-end tests across conversion, playback and video.
+- [ ] Produce one qualified portable Windows release after the integrated workflows pass.
 
 ## Qualification policy
-
-A feature is not marked complete because it compiles or plays once. Container, synchronization, performance, and audio-quality checks must pass at their relevant checkpoints. Real music files remain the primary evidence for BDS audio quality; synthetic fixtures are for isolated diagnostics.
-
-## Latest verified repository baseline
-
-- Default branch: main.
-- Initial commit: 5676b74304bf49a13236a644aa004ce2be68319e.
-- Initial repository contained the GPL-3.0 license file.
-- No implementation or playback tests have been run yet.
+The current UI is an application-shell foundation only. Converter, audio playback and video playback are not yet connected to native UI actions. The hardware-volume capability control is a development preview, not actual DAC detection. Do not claim bit-perfect output until the native backend and captured-output verification prove it. BDS16 remains experimental until real-music qualification is complete.

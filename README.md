@@ -1,56 +1,38 @@
 # BDS for Music Video
 
-BDS for Music Video combines high-quality BDS audio with video presentation in a single media workflow.
+BDS for Music Video combines high-quality BDS audio with video presentation in one workflow.
 
-## Project status
+## Current architecture baseline
 
-Early architecture and specification stage. No production muxer, demuxer, player, or codec integration is claimed yet.
+- Native container: .vbds, signature VBDS (draft byte-level specification).
+- MP4 is a supported target for interchange and compatibility.
+- Existing BDS Music .bds / BDS1 remains unchanged.
+- BDS Audio Engine source is integrated under audio/bds as a separate Rust crate and browser modules.
+- Video timing primitives are introduced under core/av-sync.
+- Main audio: BDS4/BDS8/BDS16, subject to each profile's qualification status.
+- Compatibility audio: AAC-LC; 64 kbps initial default, with 48 and 96 kbps profiles.
+- Both audio tracks must be encoded independently from the original audio source.
 
-## Core decisions
+## Synchronization design
 
-- Native container: **.vbds** (working extension).
-- Native container signature: **VBDS**.
-- MP4 remains a supported interchange and compatibility target.
-- Existing BDS Music .bds / BDS1 files remain unchanged and backward-compatible.
-- Main audio track: BDS4, BDS8, or BDS16, subject to the BDS Audio Engine's qualification status.
-- Compatibility audio: AAC-LC, with 64 kbps as the initial default; 48 and 96 kbps are selectable profiles.
-- Both audio tracks must be encoded independently from the original source, never by transcoding the lossy compatibility track into BDS.
-- Audio and video share a timestamp-based presentation timeline.
+Audio output is the preferred master clock during normal playback. Video frames
+are scheduled from rational PTS timestamps against that clock. Demux, audio
+decode, video decode, and presentation are intended to run as separate bounded
+stages with backpressure. Late-frame recovery is video-side only; audio samples
+must not be dropped or altered to conceal video scheduling problems.
 
-## Design priorities
+Initial acceptance targets (not yet measured): A/V offset within ±20 ms, seek
+recovery within 500 ms, and no progressive drift over a 2-hour playback test.
 
-1. Reliable audio/video synchronization during normal playback, seeking, and long sessions.
-2. Preserve BDS audio quality; performance optimization must not silently reduce audio fidelity.
-3. Efficient asynchronous demuxing, decoding, buffering, and I/O.
-4. Explicit track selection and clear compatibility behavior.
-5. Testable container format with corruption detection and versioning.
+## Development
 
-## Planned architecture
+Initial target: Windows local web app via localhost. Android support is deferred.
 
-    core/           timeline, master clock, scheduler, synchronization, buffering
-    audio/          BDS integration and AAC-LC compatibility path
-    video/          video codec adapters and hardware-acceleration interface
-    containers/     VBDS native container and MP4 backend
-    player/         playback orchestration and track selection
-    converter/      import, transcode, mux, and export workflows
-    tests/          format, sync, seeking, corruption, performance, long-run tests
-    benchmarks/     repeatable performance and sync measurements
-    docs/           format and architecture specifications
+See:
+- [Audio foundation](audio/bds/README.md)
+- [VBDS format requirements](docs/VBDS_FORMAT.md)
+- [A/V synchronization design](docs/AV_SYNC_DESIGN.md)
+- [Progress tracker](PROGRESS.md)
 
-## Initial acceptance targets
-
-- A/V drift target: within ±20 ms during defined qualification tests.
-- Timestamp ordering: monotonic within each track.
-- Seeking: audio and video resume from the same presentation position.
-- Long-run playback: no progressive synchronization drift over a 2-hour test.
-- No audio underruns in the defined normal-load test profile.
-
-These are targets, not achieved results. See docs/VBDS_FORMAT.md, docs/AV_SYNC_DESIGN.md, and PROGRESS.md.
-
-## Development platform
-
-Initial delivery target: Windows local web application served through localhost. Android support is deferred.
-
-## License
-
-This repository is licensed under GPL-3.0. See LICENSE.
+The repository is early-stage. Codec integration and playback are not yet claimed
+as complete.

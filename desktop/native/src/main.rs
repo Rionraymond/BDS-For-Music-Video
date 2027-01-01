@@ -1,0 +1,305 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use eframe::egui;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModulePage { Home, Converter, Player, Video, Settings }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VolumePath { Hardware, Software }
+
+#[derive(Debug, Clone, Copy)]
+struct OutputPolicy {
+    volume_path: VolumePath,
+    source_rate_hz: u32,
+    dac_max_rate_hz: u32,
+    output_rate_hz: u32,
+    source_channels: u16,
+    output_channels: u16,
+    gain_unity: bool,
+    dsp_disabled: bool,
+    sample_conversion_disabled: bool,
+}
+
+impl OutputPolicy {
+    fn configure(&mut self) {
+        match self.volume_path {
+            VolumePath::Hardware => {
+                self.output_rate_hz = self.source_rate_hz;
+                self.gain_unity = true;
+                self.dsp_disabled = true;
+                self.sample_conversion_disabled = true;
+            }
+            VolumePath::Software => {
+                self.output_rate_hz = self.dac_max_rate_hz;
+                self.sample_conversion_disabled = false;
+            }
+        }
+    }
+
+    fn is_bit_perfect(&self) -> bool {
+        self.volume_path == VolumePath::Hardware
+            && self.source_rate_hz == self.output_rate_hz
+            && self.source_channels == self.output_channels
+            && self.gain_unity && self.dsp_disabled && self.sample_conversion_disabled
+    }
+
+    fn evaluate(&self) -> Result<(), &'static str> {
+        if self.output_rate_hz > self.dac_max_rate_hz {
+            return Err("Selected output rate exceeds the DAC capability");
+        }
+        if self.source_channels != self.output_channels {
+            return Err("Output channel layout does not match the source");
+        }
+        if self.volume_path == VolumePath::Hardware && !self.is_bit_perfect() {
+            return Err("Hardware-volume bit-perfect path has altered the source format");
+        }
+        Ok(())
+    }
+}
+
+struct BdsStudioApp {
+    page: ModulePage,
+    policy: OutputPolicy,
+    selected_file: String,
+    volume_db: f32,
+    muted: bool,
+    hardware_volume_available: bool,
+}
+
+impl Default for BdsStudioApp {
+    fn default() -> Self {
+        let mut policy = OutputPolicy {
+            volume_path: VolumePath::Hardware,
+            source_rate_hz: 48_000,
+            dac_max_rate_hz: 384_000,
+            output_rate_hz: 48_000,
+            source_channels: 2,
+            output_channels: 2,
+            gain_unity: true,
+            dsp_disabled: true,
+            sample_conversion_disabled: true,
+        };
+        policy.configure();
+        Self {
+            page: ModulePage::Home,
+            policy,
+            selected_file: "No media selected".to_owned(),
+            volume_db: 0.0,
+            muted: false,
+            hardware_volume_available: false,
+        }
+    }
+}
+
+impl BdsStudioApp {
+    fn module_card(ui: &mut egui::Ui, title: &str, description: &str, status: &str) {
+        ui.group(|ui| {
+            ui.heading(title);
+            ui.label(description);
+            ui.add_space(4.0);
+            ui.weak(status);
+        });
+    }
+
+    fn output_settings(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Audio output policy");
+        ui.label("Automatic policy: verified hardware volume keeps bit-perfect output; software volume uses the DAC maximum rate in compatibility mode.");
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut self.policy.volume_path, VolumePath::Hardware, "Hardware · bit-perfect");
+            ui.selectable_value(&mut self.policy.volume_path, VolumePath::Software, "Software · compatibility");
+        });
+        ui.label("Hardware volume capability detection is not connected yet; the checkbox below is a development preview.");
+        ui.checkbox(&mut self.hardware_volume_available, "Preview: DAC reports hardware volume support");
+
+        self.policy.configure();
+        if self.policy.volume_path == VolumePath::Hardware {
+            ui.label("Source-native sample rate, unchanged samples, DSP off and unity digital gain. Volume must be routed to verified device hardware.");
+            ui.add_enabled(false, egui::Slider::new(&mut self.volume_db, -60.0..=0.0).text("Hardware volume (dB)"));
+            if !self.hardware_volume_available {
+                ui.colored_label(egui::Color32::YELLOW, "No verified hardware volume yet. Adjustable volume is not available in this path.");
+            }
+        } else {
+            ui.horizontal(|ui| {
+                ui.add(egui::Slider::new(&mut self.volume_db, -60.0..=0.0).text("Software volume (dB)"));
+                if ui.button(if self.muted { "Unmute" } else { "Mute" }).clicked() {
+                    self.muted = !self.muted;
+                }
+            });
+            let gain = if self.muted { 0.0 } else { 10.0_f32.powf(self.volume_db / 20.0) };
+            ui.label(format!("Digital gain: {:.4} · {}", gain, if self.muted { "muted" } else { "active" }));
+            ui.label("Software attenuation changes samples: this path is not bit-perfect.");
+        }
+
+        ui.separator();
+        ui.heading("Device capability preview");
+        ui.horizontal(|ui| {
+            ui.label("Source rate:");
+            ui.add(egui::DragValue::new(&mut self.policy.source_rate_hz).range(8_000..=768_000).suffix(" Hz"));
+            ui.label("DAC maximum:");
+            ui.add(egui::DragValue::new(&mut self.policy.dac_max_rate_hz).range(8_000..=768_000).suffix(" Hz"));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Source channels:");
+            ui.add(egui::DragValue::new(&mut self.policy.source_channels).range(1..=32));
+            ui.label("Output channels:");
+            ui.add(egui::DragValue::new(&mut self.policy.output_channels).range(1..=32));
+        });
+        self.policy.configure();
+        ui.label(format!("Selected output rate: {} Hz", self.policy.output_rate_hz));
+        match self.policy.evaluate() {
+            Ok(()) if self.policy.is_bit_perfect() => { ui.colored_label(egui::Color32::LIGHT_GREEN, "Bit-perfect policy checks passed"); }
+            Ok(()) => { ui.colored_label(egui::Color32::YELLOW, "Compatibility policy checks passed · not bit-perfect"); }
+            Err(reason) => { ui.colored_label(egui::Color32::RED, format!("Output unavailable: {reason}")); }
+        }
+        ui.weak("Policy preview only. DAC detection, actual resampling, volume routing and playback backend are not connected.");
+    }
+}
+
+impl eframe::App for BdsStudioApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        egui::TopBottomPanel::top("studio_header").show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("BDS Studio");
+                ui.separator();
+                ui.weak("Unified audio & video workspace · experimental");
+            });
+        });
+
+        egui::SidePanel::left("module_navigation").resizable(false).default_width(190.0).show(ctx, |ui| {
+            ui.add_space(8.0);
+            ui.heading("Workspace");
+            ui.separator();
+            ui.selectable_value(&mut self.page, ModulePage::Home, "⌂  Overview");
+            ui.add_space(4.0);
+            ui.selectable_value(&mut self.page, ModulePage::Converter, "⇄  BDS Converter");
+            ui.selectable_value(&mut self.page, ModulePage::Player, "♫  BDS Player");
+            ui.selectable_value(&mut self.page, ModulePage::Video, "▣  BDS Video");
+            ui.separator();
+            ui.selectable_value(&mut self.page, ModulePage::Settings, "⚙  Settings");
+            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                ui.weak("One application · modular engines");
+                ui.weak("BDS Studio");
+            });
+        });
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.add_space(10.0);
+            match self.page {
+                ModulePage::Home => {
+                    ui.heading("Welcome to BDS Studio");
+                    ui.label("One desktop application for converting, listening to and watching BDS media.");
+                    ui.add_space(12.0);
+                    Self::module_card(ui, "BDS Converter", "Encode supported audio sources into BDS and manage conversion profiles.", "Module shell ready · conversion pipeline not connected");
+                    ui.add_space(8.0);
+                    Self::module_card(ui, "BDS Player", "Play BDS and supported audio formats with metadata and album artwork.", "Module shell ready · native playback backend not connected");
+                    ui.add_space(8.0);
+                    Self::module_card(ui, "BDS Video", "Open and play supported video containers, including the planned BDS Video format.", "Module shell ready · demux and video decode not connected");
+                    ui.add_space(12.0);
+                    ui.weak("The modules share one application shell while keeping their engines independently testable.");
+                }
+                ModulePage::Converter => {
+                    ui.heading("BDS Converter");
+                    ui.label("Conversion workspace");
+                    ui.separator();
+                    ui.label("Planned pipeline: source selection → format inspection → BDS profile selection (BDS4 / BDS8 / BDS16 / Auto) → conversion → integrity verification.");
+                    ui.label("Audio engine source is present in the repository; native file selection and conversion job integration are not connected to this UI yet.");
+                    ui.add_space(8.0);
+                    ui.weak("Status: integration foundation");
+                }
+                ModulePage::Player => {
+                    ui.heading("BDS Player");
+                    ui.label(&self.selected_file);
+                    ui.separator();
+                    ui.label("Planned features: library, queue, playback controls, embedded metadata, artwork and BDS profile inspection.");
+                    ui.label("Native decoder-to-device playback is not connected yet.");
+                    ui.add_space(12.0);
+                    self.output_settings(ui);
+                }
+                ModulePage::Video => {
+                    ui.heading("BDS Video");
+                    ui.label(&self.selected_file);
+                    ui.separator();
+                    ui.label("Planned features: video library, timeline, playback controls, audio/video synchronization and BDS Video container support.");
+                    ui.label("Native demux, video decode and synchronized audio playback are not connected yet.");
+                    ui.add_space(8.0);
+                    ui.weak("Status: unified application module shell");
+                }
+                ModulePage::Settings => {
+                    ui.heading("Settings");
+                    ui.label("Shared device and application settings");
+                    ui.separator();
+                    self.output_settings(ui);
+                }
+            }
+        });
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("BDS Studio")
+            .with_inner_size([1180.0, 780.0])
+            .with_min_inner_size([900.0, 600.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "BDS Studio",
+        options,
+        Box::new(|_cc| Ok(Box::<BdsStudioApp>::default())),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn policy(path: VolumePath) -> OutputPolicy {
+        OutputPolicy {
+            volume_path: path,
+            source_rate_hz: 96_000,
+            dac_max_rate_hz: 384_000,
+            output_rate_hz: 96_000,
+            source_channels: 2,
+            output_channels: 2,
+            gain_unity: true,
+            dsp_disabled: true,
+            sample_conversion_disabled: true,
+        }
+    }
+
+    #[test]
+    fn hardware_volume_keeps_source_rate_and_bit_perfect() {
+        let mut p = policy(VolumePath::Hardware);
+        p.configure();
+        assert_eq!(p.output_rate_hz, 96_000);
+        assert!(p.is_bit_perfect());
+        assert_eq!(p.evaluate(), Ok(()));
+    }
+
+    #[test]
+    fn software_volume_targets_dac_maximum_rate_and_is_not_bit_perfect() {
+        let mut p = policy(VolumePath::Software);
+        p.configure();
+        assert_eq!(p.output_rate_hz, 384_000);
+        assert!(!p.is_bit_perfect());
+        assert_eq!(p.evaluate(), Ok(()));
+    }
+
+    #[test]
+    fn output_rate_above_dac_limit_is_rejected() {
+        let mut p = policy(VolumePath::Hardware);
+        p.dac_max_rate_hz = 48_000;
+        p.configure();
+        assert_eq!(p.evaluate(), Err("Selected output rate exceeds the DAC capability"));
+    }
+
+    #[test]
+    fn channel_remapping_is_rejected() {
+        let mut p = policy(VolumePath::Hardware);
+        p.output_channels = 6;
+        p.configure();
+        assert_eq!(p.evaluate(), Err("Output channel layout does not match the source"));
+    }
+}

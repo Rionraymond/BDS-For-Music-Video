@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090a0d" />
+  <title>BDS Video — MP4 Workbench</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#090a0d;color:#f4f4f5}
+    body{margin:0;padding:24px}.shell{max-width:980px;margin:auto}
+    header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}
+    a{color:#a5b4fc;text-decoration:none}h1{font-size:clamp(24px,4vw,38px);margin:8px 0}
+    .panel{background:#15171d;border:1px solid #292d37;border-radius:16px;padding:18px;margin:16px 0}
+    video{display:block;width:100%;max-height:68vh;background:#000;border-radius:10px}
+    input,button{font:inherit}input{max-width:100%}button{margin-top:12px;padding:9px 14px;border:1px solid #454b59;border-radius:9px;background:#252a35;color:#f4f4f5;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+    .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+    .metric{background:#20232b;border-radius:10px;padding:12px}.metric small{display:block;color:#a1a1aa}
+    #status,#frame-scan{color:#cbd5e1;min-height:1.5em}
+  </style>
+</head>
+<body>
+<main class="shell">
+  <header><a href="./index.html">← BDS Video</a><span>MP4 playback baseline</span></header>
+  <h1>Video workbench</h1>
+  <p>Load a local MP4 to validate browser playback and collect frame-timing diagnostics. This is not yet VBDS playback.</p>
+  <section class="panel">
+    <label for="file">Choose MP4 video</label>
+    <input id="file" type="file" accept="video/mp4,.mp4" />
+    <p id="status" role="status">No video loaded.</p>
+    <video id="video" controls playsinline preload="metadata"></video>
+  </section>
+  <section class="panel">
+    <h2>Playback diagnostics</h2>
+    <div class="metrics">
+      <div class="metric"><small>Resolution</small><strong id="resolution">—</strong></div>
+      <div class="metric"><small>Duration</small><strong id="duration">—</strong></div>
+      <div class="metric"><small>Presented frames</small><strong id="frames">0</strong></div>
+      <div class="metric"><small>Last media PTS</small><strong id="pts">—</strong></div>
+      <div class="metric"><small>Frame callback interval</small><strong id="interval">—</strong></div>
+      <div class="metric"><small>Playback state</small><strong id="state">Idle</strong></div>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>MP4 track metadata</h2>
+    <div id="track-list">Load an MP4 to inspect its tracks.</div>
+    <button id="scan-frames" type="button" disabled>Scan first 5 seconds of frame timestamps</button>
+    <p id="frame-scan" role="status">Load an MP4 to enable timestamp scanning.</p>
+  </section>
+</main>
+<script type="module" src="./src/video-player.js"></script>
+</body>
+</html>
