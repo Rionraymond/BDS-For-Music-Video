@@ -37,6 +37,7 @@ cargo build --release -p bds-video-native
 - First distribution: one portable Windows package containing the complete BDS Studio application and required runtime files.
 - Later distribution: one Windows installer.
 - No separate Converter, Player, and Video downloads.
+- The older Tauri MP4 workbench remains a compile-tested reference only; its workflow no longer publishes a separate BDS Video portable artifact. The unified BDS Studio native package is the only intended desktop distribution.
 
 
 ## Typography and custom fonts
