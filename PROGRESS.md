@@ -192,3 +192,14 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added an integration assertion that a completed 4,096-frame FLAC conversion reports 8,192/8,192 work units.
 - The shared conversion control now initializes its total only once, preserving the two-pass total when the decoded temporary WAV enters the common encoder.
 - Validation is pending on the new GitHub Actions run. Embedded FLAC PICTURE-block artwork extraction is still not implemented in the native converter; the browser FLAC metadata parser already supports it. Do not mark native artwork support complete until an actual native parser and fixture test exist.
+
+
+## 2027-01-01 — Native FLAC artwork extraction
+
+- Added a bounded native FLAC metadata scan (maximum 32 MiB) that reads metadata block headers and extracts FLAC PICTURE blocks without loading the audio payload.
+- Parses picture type, MIME type, description, dimensions, color depth, palette colors and image bytes with explicit truncation/offset checks.
+- Selects front-cover picture type 3 when available; otherwise uses the first supported picture.
+- Encodes artwork into the shared BDS metadata field album_art using the interoperable data_base64 representation already consumed by the browser album-art helper.
+- Unsupported image MIME types and image payloads over 10 MiB are omitted; malformed picture blocks fail with a clear conversion error.
+- Added native unit tests for valid picture parsing/base64 output and truncated picture rejection.
+- The BDS core enforces the authoritative 16 MiB serialized metadata limit when the encoder initializes. CI validation is pending for this implementation.
