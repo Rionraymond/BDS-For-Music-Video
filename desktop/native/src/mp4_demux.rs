@@ -348,6 +348,19 @@ mod tests {
     }
 
     #[test]
+    fn scans_file_and_indexes_requested_track() {
+        let (moov, _) = fixture();
+        let mut file = atom(b"ftyp", b"isom0000");
+        file.extend(atom(b"mdat", &vec![0u8; 256]));
+        file.extend(moov);
+        let mut reader = Cursor::new(file);
+        let table = inspect_mp4_track_sample_table(&mut reader, 7).unwrap();
+        assert_eq!(table.codec, "avc1");
+        assert_eq!(table.samples.len(), 3);
+        assert_eq!(table.samples[2].offset, 200);
+    }
+
+    #[test]
     fn reads_sample_bytes_lazily() {
         let sample = Mp4Sample { index: 1, offset: 3, size: 4, dts: 0, duration: 1, is_sync: true };
         let mut input = Cursor::new(b"0123456789".to_vec());
