@@ -3,6 +3,7 @@
 use eframe::egui;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
 use std::thread;
 
 mod audio_devices;
@@ -90,6 +91,7 @@ struct BdsStudioApp {
     converter_bit_depth: u8,
     converter_status: Option<String>,
     converter_receiver: Option<Receiver<Result<wav_conversion::ConversionReport, String>>>,
+    converter_control: Option<Arc<wav_conversion::ConversionControl>>,
 }
 
 impl Default for BdsStudioApp {
@@ -131,6 +133,7 @@ impl Default for BdsStudioApp {
             converter_bit_depth: 24,
             converter_status: None,
             converter_receiver: None,
+            converter_control: None,
         }
     }
 }
@@ -315,11 +318,14 @@ impl BdsStudioApp {
         let profile = self.converter_profile;
         let bit_depth = self.converter_bit_depth;
         let (sender, receiver) = mpsc::channel();
+        let control = Arc::new(wav_conversion::ConversionControl::new());
+        let worker_control = Arc::clone(&control);
+        self.converter_control = Some(control);
         self.converter_receiver = Some(receiver);
         self.converter_status = Some(format!("Preparing {} → BDS conversion…", input_path.display()));
         thread::spawn(move || {
-            let result = wav_conversion::convert_wav_to_bds(
-                &input_path, &output_path, profile, bit_depth,
+            let result = wav_conversion::convert_wav_to_bds_controlled(
+                &input_path, &output_path, profile, bit_depth, &worker_control,
             );
             let _ = sender.send(result);
         });
@@ -336,6 +342,7 @@ impl BdsStudioApp {
         };
         if let Some(received) = received {
             self.converter_receiver = None;
+            self.converter_control = None;
             self.converter_status = Some(match received {
                 Some(Ok(report)) => format!(
                     "Conversion complete · {} · {} Hz · {}-bit output · {} · {:.2} MiB",
@@ -675,7 +682,19 @@ impl eframe::App for BdsStudioApp {
                     }
                     if running {
                         ui.spinner();
-                        ui.label("Conversion is running in the background. Keep BDS Studio open until it finishes.");
+                        if let Some(control) = &self.converter_control {
+                            let (done, total) = control.progress();
+                            if total > 0 {
+                                let fraction = (done as f32 / total as f32).clamp(0.0, 1.0);
+                                ui.add(egui::ProgressBar::new(fraction).text(format!("{done} / {total} frames")));
+                            } else {
+                                ui.label("Preparing source…");
+                            }
+                        }
+                        if ui.button("Cancel conversion").clicked() {
+                            if let Some(control) = &self.converter_control { control.cancel(); }
+                            self.converter_status = Some("Cancellation requested; cleaning temporary output…".to_owned());
+                        }
                     }
                     ui.add_space(8.0);
                     ui.weak("Input support: stereo integer PCM WAV (16/24/32-bit) or IEEE float32 WAV. Float samples outside [-1, 1] are rejected; no clipping is applied.");
