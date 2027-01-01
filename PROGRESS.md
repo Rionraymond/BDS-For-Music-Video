@@ -203,3 +203,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Unsupported image MIME types and image payloads over 10 MiB are omitted; malformed picture blocks fail with a clear conversion error.
 - Added native unit tests for valid picture parsing/base64 output and truncated picture rejection.
 - The BDS core enforces the authoritative 16 MiB serialized metadata limit when the encoder initializes. CI validation is pending for this implementation.
+
+## 2027-01-01 — Native Player embedded artwork and lyrics integration
+
+- Added bounded image decoding for PNG, JPEG, WebP and GIF artwork in the native Player. Artwork is decoded from the BDS1 metadata `album_art.data_base64` field and downscaled to a maximum 640×640 before being uploaded as an egui texture.
+- Added plain/synced lyrics metadata lookup from top-level BDS metadata and common Vorbis tag fields, with a scrollable embedded-lyrics panel.
+- Added defensive Base64 decoding and tests for valid/invalid input and lyrics extraction.
+- AVIF remains accepted by the FLAC metadata parser/browser helper but is not decoded by the native Player yet.
+- Validation is pending on GitHub Actions for commit `afedfcbb`; no native UI runtime or real music listening test has been performed in this environment.
