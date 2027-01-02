@@ -942,6 +942,13 @@ impl eframe::App for BdsStudioApp {
                                 }
                             });
                         });
+                        if let Some(player) = &self.playback {
+                            let duration = player.duration_ns();
+                            let position = player.position_ns().unwrap_or(0).min(duration);
+                            let fraction = if duration > 0 { position as f32 / duration as f32 } else { 0.0 };
+                            ui.add(egui::ProgressBar::new(fraction.clamp(0.0, 1.0))
+                                .text(format!("{} / {}", format_playback_position(position), format_playback_position(duration))));
+                        }
                         ui.add_space(8.0);
                         if self.selected_path.is_some() {
                             ui.separator();
