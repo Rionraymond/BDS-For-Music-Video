@@ -368,3 +368,6 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Kept cancellation responsive by continuing to poll the child process and cancellation flag while draining progress messages.
 - Added timestamp parser tests for normal, multi-minute and malformed values.
 - GitHub Actions validation is pending for this change. Percentage progress is an FFmpeg encode-time estimate; MP4 structural and stream verification still runs afterward.
+
+
+- Refined progress semantics: 99% is the encode-time ceiling; 100% is emitted only after structural/stream verification and safe publication succeed.
