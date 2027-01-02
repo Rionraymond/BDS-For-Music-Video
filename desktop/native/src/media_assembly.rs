@@ -60,6 +60,7 @@ fn validate_bitrate(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug)]
 struct TemporaryCompatibilityWav {
     path: PathBuf,
 }
