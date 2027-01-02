@@ -536,6 +536,28 @@ mod tests {
     }
 
     #[test]
+    fn extracts_bounded_static_preview_frame_from_mp4_when_ffmpeg_is_available() {
+        let root = std::env::temp_dir().join(format!("bds-preview-frame-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let visual = root.join("preview-source.mp4");
+        let status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "color=c=green:s=160x120:r=24", "-t", "1", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&visual).status();
+        let Ok(status) = status else {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        assert!(status.success());
+        let (width, height, rgba) = extract_first_frame_rgba(&visual).unwrap();
+        assert_eq!((width, height), (160, 120));
+        assert_eq!(rgba.len(), width * height * 4);
+        assert!(width <= 960 && height <= 540);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn still_image_extensions_are_recognized_without_duration_probe() {
         for extension in ["png", "jpg", "jpeg", "webp"] {
             assert!(matches!(extension, "png" | "jpg" | "jpeg" | "webp"));
