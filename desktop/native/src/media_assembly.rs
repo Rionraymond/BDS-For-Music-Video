@@ -133,8 +133,12 @@ where F: FnMut(&str) {
         return Err("FFprobe could not verify the exported MP4 streams".into());
     }
     let streams = String::from_utf8_lossy(&stream_check.stdout).to_ascii_lowercase();
-    if !streams.lines().any(|line| line.starts_with("video,"))
-        || !streams.lines().any(|line| line.contains("audio") && line.contains("aac")) {
+    let has_video = streams.lines().any(|line| line.split(',').any(|field| field.trim() == "video"));
+    let has_aac = streams.lines().any(|line| {
+        let fields = line.split(',').map(str::trim).collect::<Vec<_>>();
+        fields.contains(&"audio") && fields.contains(&"aac")
+    });
+    if !has_video || !has_aac {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("Export verification failed: expected a video stream and AAC audio stream, got: {}", streams.trim()));
     }
