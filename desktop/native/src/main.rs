@@ -118,6 +118,9 @@ struct BdsStudioApp {
     video_inspection: Option<String>,
     video_demux_summary: Option<String>,
     video_error: Option<String>,
+    video_preview_receiver: Option<Receiver<Result<(usize, usize, Vec<u8>), String>>>,
+    video_preview_texture: Option<egui::TextureHandle>,
+    video_preview_status: Option<String>,
     video_assembly_status: Option<String>,
     media_assembly_receiver: Option<Receiver<(String, Option<Result<media_assembly::AssemblyReport, String>>)>>,
     video_audio_offset_ms: i64,
@@ -175,6 +178,9 @@ impl Default for BdsStudioApp {
             video_inspection: None,
             video_demux_summary: None,
             video_error: None,
+            video_preview_receiver: None,
+            video_preview_texture: None,
+            video_preview_status: None,
             video_assembly_status: None,
             media_assembly_receiver: None,
             video_audio_offset_ms: 0,
@@ -1007,6 +1013,14 @@ impl eframe::App for BdsStudioApp {
                             self.video_inspection = None;
                             self.video_demux_summary = None;
                             self.video_error = None;
+                            self.video_preview_texture = None;
+                            self.video_preview_status = Some("Decoding first preview frame…".to_owned());
+                            let (preview_sender, preview_receiver) = mpsc::channel();
+                            self.video_preview_receiver = Some(preview_receiver);
+                            thread::spawn(move || {
+                                let result = media_assembly::extract_first_frame_rgba(&path);
+                                let _ = preview_sender.send(result);
+                            });
                             let result = (|| -> Result<String, String> {
                                 let mut file = std::fs::File::open(&path).map_err(|e| format!("Cannot open video: {e}"))?;
                                 let info = video_inspection::inspect_mp4(&mut file)?;
@@ -1061,6 +1075,32 @@ impl eframe::App for BdsStudioApp {
                     if let Some(error) = &self.video_error {
                         ui.colored_label(egui::Color32::RED, error);
                     }
+                    if self.video_preview_receiver.is_some() {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(150));
+                    }
+                    let preview_update = self.video_preview_receiver.as_ref().and_then(|receiver| {
+                        match receiver.try_recv() {
+                            Ok(result) => Some(result),
+                            Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                            Err(std::sync::mpsc::TryRecvError::Disconnected) =>
+                                Some(Err("Preview decoder stopped before returning a frame".to_owned())),
+                        }
+                    });
+                    if let Some(result) = preview_update {
+                        self.video_preview_receiver = None;
+                        match result {
+                            Ok((width, height, rgba)) => {
+                                let image = egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba);
+                                self.video_preview_texture = Some(ctx.load_texture(
+                                    "bds-video-static-preview", image, egui::TextureOptions::LINEAR
+                                ));
+                                self.video_preview_status = Some(format!("Static preview frame · {width}×{height}"));
+                            }
+                            Err(error) => {
+                                self.video_preview_status = Some(format!("Preview unavailable: {error}"));
+                            }
+                        }
+                    }
                     if self.media_assembly_receiver.is_some() {
                         ctx.request_repaint_after(std::time::Duration::from_millis(150));
                     }
@@ -1112,8 +1152,14 @@ impl eframe::App for BdsStudioApp {
                     ui.add_space(12.0);
                     ui.group(|ui| {
                         ui.heading("Preview");
-                        ui.label("Video preview is not connected yet. The current workspace can inspect MP4 metadata and export a music video.");
-                        ui.weak("Playback and live timeline preview remain under development.");
+                        if let Some(texture) = &self.video_preview_texture {
+                            ui.add(egui::Image::new(texture).max_size(egui::vec2(960.0, 540.0)));
+                        } else if let Some(status) = &self.video_preview_status {
+                            ui.label(status);
+                        } else {
+                            ui.label("Open an MP4 file in Media inspection to extract a preview frame.");
+                        }
+                        ui.weak("This is a static first-frame preview only. Real-time playback, seeking and a draggable timeline are not connected yet.");
                     });
                     ui.add_space(12.0);
                     ui.separator();
