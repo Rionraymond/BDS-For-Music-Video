@@ -484,3 +484,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Moved the fixed graphite theme/style initialization behind a one-time guard. The app no longer clones and reapplies the same egui style and visuals on every frame.
 - These are targeted reductions in avoidable UI-side allocations, not a claim that total process RAM has already fallen by a measured amount. The next Windows artifact and Task Manager comparison will provide the real measurement.
 - Source commit: `027adab0b357cdc966eee2d17db840d1dbb41ce0`. Windows Portable and BDS Video CI validation are pending.
+
+## 2027-01-02 — Liquid-glass styling and workspace scrolling fix
+
+- Added a restrained liquid-glass-inspired treatment to native egui surfaces using translucent graphite fills and softer layered borders. This is a glass-like visual treatment, not true backdrop blur; the current native egui renderer does not provide live background blur here.
+- Wrapped the central workspace content in a persistent vertical ScrollArea so long Player, Video, Converter and Settings pages can scroll in both directions.
+- Added an independent vertical scroll area to the navigation rail so its lower entries remain reachable on shorter windows.
+- Kept the scroll areas page-stable with explicit IDs and disabled automatic shrink to avoid content-height feedback.
+- Source commit: `b7ee184272841b4782b644303f15c6ead36e4749`.
+- The previous memory/UI checkpoint Windows Portable run `53316510659` and BDS Video CI run `53316510631` both completed successfully. Those runs validate the preceding commit, not this new scroll/glass change; fresh CI validation is required.
+- Visual QA on a live Windows desktop and before/after RAM measurement are still outstanding.
