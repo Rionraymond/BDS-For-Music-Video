@@ -31,6 +31,7 @@ pub struct AudioPlayback {
     stream: Option<cpal::Stream>,
     shared: Arc<Mutex<SharedAudio>>,
     sample_rate: u32,
+    total_frames: u64,
 }
 
 fn render_output<T: Copy>(
@@ -72,6 +73,7 @@ impl AudioPlayback {
             File::open(path).map_err(|e| format!("Cannot open BDS file: {e}"))?
         ).map_err(|e| format!("BDS decoder initialization failed: {e}"))?;
         let sample_rate = decoder.header.sample_rate;
+        let total_frames = decoder.header.frame_count;
 
         let host = cpal::default_host();
         let device = host.default_output_device()
@@ -231,7 +233,7 @@ impl AudioPlayback {
             return Err(format!("Could not start audio output: {error}"));
         }
 
-        Ok(Self { stream: Some(stream), shared, sample_rate })
+        Ok(Self { stream: Some(stream), shared, sample_rate, total_frames })
     }
 
     pub fn status(&self) -> Result<(usize, bool, Option<String>), String> {
@@ -240,6 +242,11 @@ impl AudioPlayback {
     }
 
     pub fn sample_rate(&self) -> u32 { self.sample_rate }
+
+    /// Declared source duration derived from the BDS1 frame count.
+    pub fn duration_ns(&self) -> u64 {
+        rendered_frames_to_ns(self.total_frames, self.sample_rate)
+    }
 
     /// Audio output position derived from frames consumed by the device callback.
     /// It advances through output underruns (silence) but remains frozen while paused.
