@@ -156,4 +156,34 @@ mod tests {
         assert_eq!(plan.output_duration_ms, 90_000);
         assert_eq!(plan.video_tail_trim_ms, 90_000);
     }
+
+    #[test]
+    fn explicit_duration_can_hold_video_tail_without_trimming() {
+        let plan = plan_timeline(request(DurationPolicy::Explicit(240_000), 0, VisualTailPolicy::HoldLastFrame)).unwrap();
+        assert_eq!(plan.output_duration_ms, 240_000);
+        assert_eq!(plan.video_tail_trim_ms, 0);
+        assert_eq!(plan.still_extension_ms, 0);
+    }
+
+    #[test]
+    fn explicit_duration_with_positive_offset_preserves_lead_in() {
+        let plan = plan_timeline(request(DurationPolicy::Explicit(60_000), 2_500, VisualTailPolicy::TrimVideo)).unwrap();
+        assert_eq!(plan.audio_lead_in_silence_ms, 2_500);
+        assert_eq!(plan.audio_source_trim_ms, 0);
+        assert_eq!(plan.audio_source_end_ms, 57_500);
+    }
+
+    #[test]
+    fn match_audio_accounts_for_positive_offset() {
+        let plan = plan_timeline(request(DurationPolicy::MatchAudio, 3_000, VisualTailPolicy::HoldLastFrame)).unwrap();
+        assert_eq!(plan.output_duration_ms, 203_000);
+        assert_eq!(plan.audio_lead_in_silence_ms, 3_000);
+        assert_eq!(plan.audio_source_end_ms, 200_000);
+    }
+
+    #[test]
+    fn trim_policy_records_video_tail_trim() {
+        let plan = plan_timeline(request(DurationPolicy::Explicit(120_000), 0, VisualTailPolicy::TrimVideo)).unwrap();
+        assert_eq!(plan.video_tail_trim_ms, 60_000);
+    }
 }
