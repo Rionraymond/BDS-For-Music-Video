@@ -739,11 +739,24 @@ impl eframe::App for BdsStudioApp {
         visuals.extreme_bg_color = egui::Color32::from_rgb(13, 15, 19);
         visuals.faint_bg_color = egui::Color32::from_rgb(31, 34, 41);
         visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(29, 32, 39);
+        visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_rgb(218, 221, 229);
         visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(39, 43, 52);
+        visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(225, 227, 233);
         visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(54, 60, 72);
+        visuals.widgets.hovered.fg_stroke.color = egui::Color32::WHITE;
         visuals.widgets.active.bg_fill = egui::Color32::from_rgb(190, 63, 68);
+        visuals.widgets.active.fg_stroke.color = egui::Color32::WHITE;
         visuals.selection.bg_fill = egui::Color32::from_rgb(145, 48, 55);
+        visuals.selection.stroke.color = egui::Color32::from_rgb(239, 105, 110);
         visuals.hyperlink_color = egui::Color32::from_rgb(225, 126, 128);
+        visuals.window_stroke.color = egui::Color32::from_rgb(54, 58, 68);
+        visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(45, 49, 58);
+        visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(58, 63, 74);
+        let mut style = (*ctx.style()).clone();
+        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+        style.spacing.button_padding = egui::vec2(12.0, 8.0);
+        style.spacing.indent = 18.0;
+        ctx.set_style(style);
         ctx.set_visuals(visuals);
         self.initialize_font(ctx);
         self.refresh_playback_status();
@@ -755,49 +768,101 @@ impl eframe::App for BdsStudioApp {
             self.refresh_output_devices();
             self.audio_devices_initialized = true;
         }
-        egui::TopBottomPanel::top("studio_header").show(ctx, |ui| {
-            ui.add_space(5.0);
-            ui.horizontal(|ui| {
-                ui.heading(egui::RichText::new("BDS Studio").size(22.0).strong());
-                ui.separator();
-                ui.label("AUDIO  /  VIDEO WORKSPACE");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak("PORTABLE · DEVELOPMENT BUILD");
+        egui::TopBottomPanel::top("studio_header")
+            .frame(egui::Frame::new().fill(egui::Color32::from_rgb(17, 19, 24)).inner_margin(egui::Margin::symmetric(18, 10)))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("BDS").size(22.0).strong().color(egui::Color32::from_rgb(230, 91, 96)));
+                    ui.heading(egui::RichText::new("STUDIO").size(19.0).strong());
+                    ui.separator();
+                    ui.label(egui::RichText::new(match self.page {
+                        ModulePage::Home => "Overview",
+                        ModulePage::Converter => "Audio conversion",
+                        ModulePage::Player => "Music player",
+                        ModulePage::Video => "Video workspace",
+                        ModulePage::Settings => "Application settings",
+                    }).color(egui::Color32::from_rgb(174, 180, 192)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(egui::RichText::new("PORTABLE BUILD").small().strong()
+                            .color(egui::Color32::from_rgb(220, 165, 94)));
+                        ui.separator();
+                        ui.weak("Windows · Experimental");
+                    });
                 });
             });
-            ui.add_space(5.0);
-        });
 
-        egui::SidePanel::left("module_navigation").resizable(false).default_width(214.0).show(ctx, |ui| {
-            ui.add_space(14.0);
-            ui.label(egui::RichText::new("LIBRARY").small().strong().color(egui::Color32::from_rgb(155, 160, 172)));
-            ui.add_space(8.0);
-            ui.selectable_value(&mut self.page, ModulePage::Home, "⌂   Overview");
-            ui.add_space(5.0);
-            ui.label(egui::RichText::new("WORKSPACES").small().strong().color(egui::Color32::from_rgb(155, 160, 172)));
-            ui.add_space(5.0);
-            ui.selectable_value(&mut self.page, ModulePage::Converter, "⇄   BDS Converter");
-            ui.selectable_value(&mut self.page, ModulePage::Player, "♫   BDS Player");
-            ui.selectable_value(&mut self.page, ModulePage::Video, "▣   BDS Video");
-            ui.add_space(8.0);
-            ui.separator();
-            ui.selectable_value(&mut self.page, ModulePage::Settings, "⚙   Settings");
-            ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+        egui::SidePanel::left("module_navigation")
+            .resizable(false)
+            .exact_width(218.0)
+            .frame(egui::Frame::new().fill(egui::Color32::from_rgb(17, 19, 24))
+                .inner_margin(egui::Margin { left: 14, right: 14, top: 18, bottom: 12 }))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("B").size(25.0).strong()
+                        .color(egui::Color32::from_rgb(230, 91, 96)));
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("BDS STUDIO").strong());
+                        ui.label(egui::RichText::new("MEDIA WORKSPACE").small()
+                            .color(egui::Color32::from_rgb(135, 143, 157)));
+                    });
+                });
+                ui.add_space(24.0);
+                ui.label(egui::RichText::new("LIBRARY").small().strong()
+                    .color(egui::Color32::from_rgb(135, 143, 157)));
+                ui.add_space(8.0);
+                ui.selectable_value(&mut self.page, ModulePage::Home, "⌂   Overview");
+                ui.add_space(18.0);
+                ui.label(egui::RichText::new("WORKSPACES").small().strong()
+                    .color(egui::Color32::from_rgb(135, 143, 157)));
+                ui.add_space(8.0);
+                ui.selectable_value(&mut self.page, ModulePage::Converter, "⇄   Converter");
+                ui.selectable_value(&mut self.page, ModulePage::Player, "♫   Player");
+                ui.selectable_value(&mut self.page, ModulePage::Video, "▣   Video");
+                ui.add_space(14.0);
                 ui.separator();
-                ui.weak("Independent engines · one app");
-                ui.strong("BDS Studio");
+                ui.add_space(5.0);
+                ui.selectable_value(&mut self.page, ModulePage::Settings, "⚙   Settings");
+                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                    ui.separator();
+                    ui.label(egui::RichText::new("ONE APP · MODULAR ENGINES").small()
+                        .color(egui::Color32::from_rgb(135, 143, 157)));
+                    ui.label(egui::RichText::new("BDS Studio").strong());
+                    ui.label(egui::RichText::new("Build 0.2 · Experimental").small()
+                        .color(egui::Color32::from_rgb(220, 165, 94)));
+                });
             });
-        });
+
+        egui::TopBottomPanel::bottom("studio_status")
+            .frame(egui::Frame::new().fill(egui::Color32::from_rgb(17, 19, 24))
+                .inner_margin(egui::Margin::symmetric(16, 6)))
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let (label, color) = if self.media_assembly_receiver.is_some() {
+                        ("Export running", egui::Color32::from_rgb(220, 165, 94))
+                    } else if self.playback.is_some() {
+                        ("Audio session active", egui::Color32::from_rgb(112, 190, 145))
+                    } else {
+                        ("Ready", egui::Color32::from_rgb(135, 143, 157))
+                    };
+                    ui.label(egui::RichText::new("●").color(color));
+                    ui.label(egui::RichText::new(label).small());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak("BDS1 · .bds");
+                    });
+                });
+            });
 
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.add_space(10.0);
             match self.page {
                 ModulePage::Home => {
-                    ui.add_space(8.0);
-                    ui.label(egui::RichText::new("YOUR MEDIA WORKSPACE").small().strong().color(egui::Color32::from_rgb(210, 105, 108)));
-                    ui.heading(egui::RichText::new("Everything for your BDS media.").size(28.0).strong());
-                    ui.label("Convert audio, manage your music library and assemble music videos in one place.");
-                    ui.add_space(18.0);
+                    ui.add_space(12.0);
+                    ui.label(egui::RichText::new("YOUR MEDIA WORKSPACE").small().strong()
+                        .color(egui::Color32::from_rgb(230, 105, 110)));
+                    ui.heading(egui::RichText::new("Your creative space.").size(32.0).strong());
+                    ui.label(egui::RichText::new("Audio conversion, music playback and video assembly — together in one place.")
+                        .color(egui::Color32::from_rgb(174, 180, 192)));
+                    ui.add_space(20.0);
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new("WORKSPACES").strong());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
