@@ -913,6 +913,9 @@ impl eframe::App for BdsStudioApp {
                     if let Some(error) = &self.video_error {
                         ui.colored_label(egui::Color32::RED, error);
                     }
+                    if self.media_assembly_receiver.is_some() {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(150));
+                    }
                     let assembly_updates = self.media_assembly_receiver.as_ref()
                         .map(|receiver| receiver.try_iter().collect::<Vec<_>>())
                         .unwrap_or_default();
