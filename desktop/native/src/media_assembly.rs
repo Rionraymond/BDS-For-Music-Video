@@ -67,7 +67,11 @@ impl Drop for TemporaryCompatibilityWav {
     fn drop(&mut self) { let _ = std::fs::remove_file(&self.path); }
 }
 
-fn decode_bds_to_compatibility_wav(source: &Path, output: &Path) -> Result<(TemporaryCompatibilityWav, u64), String> {
+fn decode_bds_to_compatibility_wav(
+    source: &Path,
+    output: &Path,
+    cancel: &AtomicBool,
+) -> Result<(TemporaryCompatibilityWav, u64), String> {
     let input = std::fs::File::open(source).map_err(|e| format!("Cannot open BDS soundtrack: {e}"))?;
     let mut decoder = bds_core::decoder::BdsStreamDecoder::new(input)
         .map_err(|e| format!("Cannot initialize BDS decoder: {e}"))?;
@@ -97,6 +101,9 @@ fn decode_bds_to_compatibility_wav(source: &Path, output: &Path) -> Result<(Temp
     let mut written_frames = 0u64;
     while let Some(block) = decoder.read_next_block(64 * 1024)
         .map_err(|e| format!("BDS soundtrack decoding failed (including payload integrity checks): {e}"))? {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Export cancelled by user during BDS soundtrack decoding".into());
+        }
         if block.left.len() != block.right.len() {
             return Err("BDS decoder returned mismatched stereo channel lengths".into());
         }
@@ -146,7 +153,8 @@ where F: FnMut(&str) {
     }
     let is_still_image = matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
     let compatibility_wav = if is_bds_source {
-        Some(decode_bds_to_compatibility_wav(&options.audio_path, &options.output_path)?.0)
+        progress("Decoding BDS master to temporary float32 PCM for AAC compatibility…");
+        Some(decode_bds_to_compatibility_wav(&options.audio_path, &options.output_path, &cancel)?.0)
     } else {
         None
     };
@@ -395,7 +403,8 @@ mod tests {
         encoder.process(&left, &right).unwrap();
         std::fs::write(&source, encoder.finalize().unwrap()).unwrap();
 
-        let (temporary, decoded_frames) = decode_bds_to_compatibility_wav(&source, &output).unwrap();
+        let cancel = AtomicBool::new(false);
+        let (temporary, decoded_frames) = decode_bds_to_compatibility_wav(&source, &output, &cancel).unwrap();
         assert_eq!(decoded_frames, frames as u64);
         assert!(source.is_file(), "original BDS master must remain untouched");
         let reader = hound::WavReader::open(&temporary.path).unwrap();
