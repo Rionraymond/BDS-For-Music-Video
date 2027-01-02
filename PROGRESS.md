@@ -324,3 +324,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Changed FFmpeg diagnostic handling from a bounded stderr pipe to a temporary log file. This prevents FFmpeg from deadlocking if its stderr pipe fills while the UI worker waits for process completion.
 - Temporary diagnostic logs are removed after process completion, startup failure, monitoring failure or cancellation.
 - Validation is pending on the Windows Portable, BDS Video and Reference Workbench workflows triggered by these commits. No successful build is claimed until Actions completes.
+
+
+## 2027-01-02 — Portable CI checkpoint and media assembly integration test
+
+- Verified all three workflows on commit `70cbbd4b1be0bc3be94cae81266ffce726e38bca`: BDS Studio Windows Portable run `53288289213`, BDS Video CI run `53288289248`, and Reference Workbench CI run `53288289160` all completed successfully.
+- Confirmed the Windows Portable workflow uploaded the `BDS-Studio-Portable` artifact (artifact ID `18461343592`, 187,634,860 bytes). This is a CI-produced experimental package, not yet manually launched and qualified on a clean Windows machine.
+- Added an end-to-end native media assembly regression test that generates a PNG still image and WAV soundtrack with FFmpeg, exports MP4 with AAC compatibility audio, and verifies the output streams using FFprobe.
+- Corrected the Video workspace's explanatory text so it no longer implies that the new assembly export is only a metadata-inspection feature. It now distinguishes working export from unfinished live preview/playback and native BDS-in-MP4 mapping.
+- Validation of the new end-to-end test and UI wording is pending the workflows triggered by the follow-up commits.
