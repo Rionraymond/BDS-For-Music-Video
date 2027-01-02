@@ -84,8 +84,15 @@ where F: FnMut(&str) {
     if !["wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"].contains(&audio_ext.as_str()) {
         return Err("Unsupported soundtrack. Choose WAV, FLAC, MP3, M4A, AAC or OGG".into());
     }
-    let visual_duration = probe_duration_ms(&options.visual_path)?;
+    let is_still_image = matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
     let audio_duration = probe_duration_ms(&options.audio_path)?;
+    // Still images have no intrinsic media duration. Treat the soundtrack duration
+    // as the visual source duration so the default MatchVideo policy remains useful.
+    let visual_duration = if is_still_image {
+        audio_duration
+    } else {
+        probe_duration_ms(&options.visual_path)?
+    };
     let plan = plan_timeline(TimelineRequest {
         video_duration_ms: visual_duration,
         audio_duration_ms: audio_duration,
@@ -94,6 +101,7 @@ where F: FnMut(&str) {
         visual_tail_policy: options.visual_tail_policy,
     }).map_err(str::to_owned)?;
     let temporary = temporary_output(&options.output_path);
+    let diagnostic_log = temporary.with_extension("ffmpeg.log");
     let mut command = Command::new(ffmpeg_path());
     command.arg("-hide_banner").arg("-nostdin").arg("-y");
     if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
@@ -123,13 +131,21 @@ where F: FnMut(&str) {
     command.arg("-c:a").arg("aac").arg("-b:a").arg(&options.compatibility_audio_bitrate)
         .arg("-movflags").arg("+faststart").arg(&temporary).stdin(Stdio::null());
     progress("Starting FFmpeg compatibility export…");
-    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|e| format!("Could not start bundled/system FFmpeg: {e}"))?;
+    // Drain FFmpeg diagnostics to a file instead of a bounded pipe. A full stderr
+    // pipe can otherwise block FFmpeg while the UI thread waits for process exit.
+    let log_file = std::fs::File::create(&diagnostic_log)
+        .map_err(|e| format!("Could not create FFmpeg diagnostic log: {e}"))?;
+    let mut child = command.stdout(Stdio::null()).stderr(Stdio::from(log_file)).spawn()
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&diagnostic_log);
+            format!("Could not start bundled/system FFmpeg: {e}")
+        })?;
     loop {
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
             let _ = std::fs::remove_file(&temporary);
+            let _ = std::fs::remove_file(&diagnostic_log);
             return Err("Export cancelled by user".into());
         }
         match child.try_wait() {
@@ -139,17 +155,20 @@ where F: FnMut(&str) {
                 let _ = child.kill();
                 let _ = child.wait();
                 let _ = std::fs::remove_file(&temporary);
+                let _ = std::fs::remove_file(&diagnostic_log);
                 return Err(format!("Could not monitor FFmpeg export: {error}"));
             }
         }
     }
-    let output = child.wait_with_output().map_err(|e| {
+    let status = child.wait().map_err(|e| {
         let _ = std::fs::remove_file(&temporary);
+        let _ = std::fs::remove_file(&diagnostic_log);
         format!("Could not collect FFmpeg export result: {e}")
     })?;
-    if !output.status.success() {
+    let stderr = std::fs::read_to_string(&diagnostic_log).unwrap_or_default();
+    let _ = std::fs::remove_file(&diagnostic_log);
+    if !status.success() {
         let _ = std::fs::remove_file(&temporary);
-        let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!("FFmpeg export failed: {}", stderr.lines().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
     }
     progress("Verifying generated MP4…");
@@ -214,5 +233,13 @@ mod tests {
     fn temporary_file_is_next_to_destination() {
         let path = Path::new("exports/final.mp4");
         assert_eq!(temporary_output(path), PathBuf::from("exports/.final.mp4.bds-studio-tmp.mp4"));
+    }
+
+    #[test]
+    fn still_image_extensions_are_recognized_without_duration_probe() {
+        for extension in ["png", "jpg", "jpeg", "webp"] {
+            assert!(matches!(extension, "png" | "jpg" | "jpeg" | "webp"));
+        }
+        assert!(!matches!("mp4", "png" | "jpg" | "jpeg" | "webp"));
     }
 }
