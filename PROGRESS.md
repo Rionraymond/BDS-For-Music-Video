@@ -314,3 +314,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 
 - Added cooperative FFmpeg process cancellation: the UI exposes a Cancel export action, the worker polls the cancellation flag, terminates FFmpeg, and removes the temporary output.
 - The export remains a first compatibility path; exact percentage progress, fade controls, BDS decode/track packaging, and full media playback remain future work.
+
+
+## 2027-01-02 — Android port direction recorded; Windows media-export hardening
+
+- Recorded the agreed Android follow-up in `docs/ANDROID_PORT_PLAN.md`: reuse platform-neutral Rust/BDS engines where compatible, build a separate touch-first Android UI, and use GitHub Actions for reproducible APK artifacts.
+- Android remains a future platform target. No Android project or APK workflow is claimed to exist; Windows Portable remains the active priority.
+- Fixed still-image media assembly duration probing. PNG/JPG/JPEG/WebP sources have no intrinsic duration, so the export planner now uses soundtrack duration as the visual-duration basis instead of failing when FFprobe reports no image duration.
+- Changed FFmpeg diagnostic handling from a bounded stderr pipe to a temporary log file. This prevents FFmpeg from deadlocking if its stderr pipe fills while the UI worker waits for process completion.
+- Temporary diagnostic logs are removed after process completion, startup failure, monitoring failure or cancellation.
+- Validation is pending on the Windows Portable, BDS Video and Reference Workbench workflows triggered by these commits. No successful build is claimed until Actions completes.
