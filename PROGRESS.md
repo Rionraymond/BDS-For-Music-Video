@@ -386,3 +386,16 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Windows Portable artifact `BDS-Studio-Portable` is available as artifact ID `18466187536`, size 187,655,948 bytes, SHA-256 `234b1e70b5122093ca0c9898356ea6c1e7711e68312f9c9e57048ba5f8754501`. This package includes the graphite Overview dashboard and theme.
 - The build verifies compilation and package assembly; clean Windows machine launch, hardware/audio behavior and real-user media qualification remain outstanding.
 - Follow-up UI commit `4863496` organizes the Video workspace into a clearer inspection section, an explicitly non-functional preview placeholder, and a separate music-video assembly section. It does not claim that video preview/playback has been implemented; its Windows and cross-workspace CI are pending.
+
+## 2027-01-02 — Player/Converter UI checkpoint and timeline controls
+
+- Verified commit `5cb04fd0775dfc626e5f4835cd1f5cd259a7932b`: Windows Portable run `53306196973`, BDS Video CI run `53306196999`, and Reference Workbench run `53306196976` all completed successfully.
+- Windows Portable artifact `BDS-Studio-Portable` was produced as artifact ID `18468553046` (187,665,858 bytes). It is a CI build artifact; a clean-machine launch and real-device playback/export qualification remain outstanding.
+- Refined the Player workspace with a clearer now-selected panel, artwork placeholder, embedded-lyrics section, and grouped audio-output disclosure.
+- Refined the Converter workspace with grouped encoding profile and source/conversion controls, explicit profile/precision labels, progress percentage, and cancellation status.
+- Added BDS Player duration reporting derived from the BDS1 declared frame count and a progress indicator using the playback engine's rendered-frame position. This does not add seeking; seek controls are still not implemented.
+- Added Video timeline UI choices for match soundtrack, match visual, and a custom output duration (1–86,400 seconds), plus a choice to hold the final video frame or trim the visual tail.
+- Connected those UI choices to the existing deterministic timeline planner and FFmpeg assembly options.
+- Added planner regression tests for explicit duration, positive audio offset, match-audio duration with offset, and visual-tail trimming/holding.
+- The new timeline-control commits `0f3e6a554917699476499806f355e64e689713cc` and `3f385d734cf26a9ed2a1880187dac6e88f0d76ad` require fresh CI validation. Do not consider these latest changes verified until the Windows Portable, BDS Video and Reference Workbench workflows complete successfully.
+- Remaining major milestones: real-time video preview/decode/render/seek, waveform visualization, BDS-native soundtrack decode and MP4 track mapping, clean Windows runtime qualification, and real user-media synchronization tests.
