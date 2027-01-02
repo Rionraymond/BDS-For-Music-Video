@@ -1074,10 +1074,11 @@ impl eframe::App for BdsStudioApp {
                                 Ok(report) => {
                                     self.video_assembly_status = Some("Export complete: 100%".to_owned());
                                     self.video_demux_summary = Some(format!(
-                                        "Export complete · {} · {:.2} minutes · {}",
+                                        "Export complete · {} · {:.2} minutes · {}{}",
                                         report.output_path.display(),
                                         report.duration_ms as f64 / 60_000.0,
-                                        report.compatibility_audio
+                                        report.compatibility_audio,
+                                        report.bds_sidecar.as_ref().map(|path| format!(" · BDS master retained: {}", path.display())).unwrap_or_default()
                                     ));
                                 }
                                 Err(error) => {
@@ -1154,7 +1155,7 @@ impl eframe::App for BdsStudioApp {
                             .pick_file();
                         if let Some(visual_path) = visual {
                             let audio = rfd::FileDialog::new()
-                                .add_filter("Soundtrack", &["wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"])
+                                .add_filter("Soundtrack", &["bds", "wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"])
                                 .pick_file();
                             if let Some(audio_path) = audio {
                                 let suggested = visual_path.file_stem().and_then(|v| v.to_str())
@@ -1196,9 +1197,9 @@ impl eframe::App for BdsStudioApp {
                             }
                         }
                     }
-                    ui.weak("This first export path supports WAV/FLAC/MP3/M4A/AAC/OGG soundtracks. BDS-native decoding and a standards-defined BDS-in-MP4 track are not connected yet; retain the original .bds as the high-quality soundtrack master.");
+                    ui.weak("Soundtrack inputs: BDS, WAV, FLAC, MP3, M4A, AAC and OGG. A BDS source is decoded to temporary PCM for AAC compatibility encoding; the original .bds is retained as the high-quality master sidecar. A native BDS track inside MP4 is not yet specified.");
                     ui.add_space(8.0);
-                    ui.weak("The current export creates a standard MP4 with AAC compatibility audio. The original BDS soundtrack remains a separate master file; native BDS-in-MP4 mapping is not yet specified.");
+                    ui.weak("The current export creates a standard MP4 with AAC compatibility audio. When the source is BDS, its original .bds file remains separate and unchanged; native BDS-in-MP4 mapping is not yet specified.");
                     ui.weak("Video playback and live timeline preview are separate unfinished milestones; the current assembly path exports media without a real-time preview.");
                 }
                 ModulePage::Settings => {
