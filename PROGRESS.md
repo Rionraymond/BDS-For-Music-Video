@@ -432,3 +432,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The first concurrency edit placed the block inside the `on` section and produced invalid workflow attempts. The YAML was corrected to make `concurrency` a root-level workflow key; path filters were then applied. The corrected workflow definitions still need their own Actions confirmation.
 - Hardened media export finalization so a failed atomic publication also removes the temporary MP4 rather than leaving an orphaned file.
 - Latest main includes these workflow and cleanup changes; do not treat the newest revision as release-qualified until its applicable Actions runs complete.
+
+## 2027-01-02 — Static video preview frame
+
+- Added a bounded FFmpeg first-frame extraction path for MP4 inspection. It decodes one frame only and scales it within 960×540 before converting to RGBA for the native UI.
+- Connected the extraction to an asynchronous worker so media decoding does not block the egui event loop. The Video workspace now displays the static preview frame and reports decode failures.
+- Added a fixture test that generates a small MP4 and verifies preview dimensions and RGBA buffer geometry.
+- This is explicitly a static first-frame preview, not real-time video playback, scrubbing, seeking or a full timeline preview. Those remain separate milestones.
+- CI validation is pending for the preview implementation and its regression test.
