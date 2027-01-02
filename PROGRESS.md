@@ -454,3 +454,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The Rust CI run `53311150880` exposed a preview fixture mismatch: the FFmpeg scale filter enlarged a 160×120 source frame to 720×540 even though the preview is intended only to fit within a 960×540 bound.
 - Updated the filter to cap each dimension at the source size and the preview bound, preserving native dimensions for smaller videos instead of upscaling them.
 - This is a targeted regression fix; the corrected Rust and Windows packaging workflows must complete before the preview checkpoint is marked validated.
+
+
+## 2027-01-02 — Windows Portable build checkpoint (verified)
+
+- Fixed the static preview regression by preventing FFmpeg from upscaling small source frames; the preview test now passes in CI.
+- BDS Video CI run: `53311839024` — web job passed; Rust job passed. The native BDS Video test suite reported 57 passed, 0 failed, including the static preview extraction test.
+- Windows Portable run: `53311838946` — native test, release executable build, bundled FFmpeg/FFprobe, portable packaging, and artifact upload all passed.
+- Artifact: `BDS-Studio-Portable`, artifact ID `18471911357`, 187,680,563 bytes. Downloaded and inspected the nested portable ZIP; it contains `BDS-Studio.exe`, `bin/ffmpeg.exe`, `bin/ffprobe.exe`, and `README.txt`. ZIP integrity check passed and the executable is a Windows x86-64 PE GUI binary.
+- Portable package SHA-256 (inner ZIP): `ebfd7f10d2cc1190184b9a315b43216151f14c601c50321951e4f58cb37e360b`.
+- This confirms a reproducible CI build and valid package structure, not a manual launch test on a clean Windows PC. The app remains experimental; real-time video playback/seeking, draggable timeline/waveform, native BDS-in-MP4, and real-music BDS16 qualification remain unfinished.
