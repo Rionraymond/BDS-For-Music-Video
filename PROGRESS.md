@@ -411,7 +411,7 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 ## 2027-01-02 — BDS soundtrack input for music-video compatibility export
 
 - Connected the existing BDS1 streaming decoder to the media-assembly pipeline. BDS files can now be selected as soundtrack sources for MP4 compatibility export.
-- Decodes BDS payloads incrementally in bounded blocks into a temporary stereo PCM WAV using the source sample rate and 16-/24-bit precision. The decoder's finalization path validates the complete payload CRC and declared frame count before the WAV is accepted.
+- Decodes BDS payloads incrementally in bounded blocks into a temporary stereo float32 PCM WAV at the source sample rate, avoiding an extra integer quantization or clipping stage before AAC encoding. The decoder's finalization path validates the complete payload CRC and declared frame count before the WAV is accepted.
 - The temporary WAV is removed automatically after the assembly call completes or fails. The original .bds is never modified and is reported as the retained high-quality master sidecar.
 - The MP4 still contains AAC compatibility audio only. This change does not define or claim a native BDS MP4 track; that remains blocked on a formal container/sample-entry mapping.
 - Added a regression test that creates a small BDS fixture, decodes it to WAV, checks sample rate/channel/precision/frame count, and confirms the original BDS file remains present.
