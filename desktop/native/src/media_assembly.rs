@@ -242,4 +242,54 @@ mod tests {
         }
         assert!(!matches!("mp4", "png" | "jpg" | "jpeg" | "webp"));
     }
+
+    #[test]
+    fn exports_still_image_and_wav_to_verified_mp4_when_ffmpeg_is_available() {
+        let root = std::env::temp_dir().join(format!("bds-media-assembly-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let image = root.join("visual.png");
+        let audio = root.join("soundtrack.wav");
+        let output = root.join("assembled.mp4");
+
+        let image_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "color=c=blue:s=160x120", "-frames:v", "1"])
+            .arg(&image).status();
+        let Ok(image_status) = image_status else {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        assert!(image_status.success(), "FFmpeg could not create image fixture");
+
+        let audio_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "sine=frequency=440:sample_rate=48000", "-t", "1", "-c:a", "pcm_s16le"])
+            .arg(&audio).status().unwrap();
+        assert!(audio_status.success(), "FFmpeg could not create WAV fixture");
+
+        let options = AssemblyOptions {
+            visual_path: image,
+            audio_path: audio,
+            output_path: output.clone(),
+            audio_offset_ms: 0,
+            duration_policy: DurationPolicy::MatchAudio,
+            visual_tail_policy: VisualTailPolicy::HoldLastFrame,
+            compatibility_audio_bitrate: "96k".into(),
+        };
+        let report = assemble_mp4(&options, |_| {}).unwrap();
+        assert!(output.is_file());
+        assert!(report.duration_ms >= 900 && report.duration_ms <= 1_100);
+        assert_eq!(report.compatibility_audio, "AAC 96k");
+
+        let streams = Command::new(ffprobe_path())
+            .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name",
+                "-of", "csv=p=0"])
+            .arg(&output).output().unwrap();
+        assert!(streams.status.success());
+        let text = String::from_utf8_lossy(&streams.stdout).to_ascii_lowercase();
+        assert!(text.lines().any(|line| line.contains("video")));
+        assert!(text.lines().any(|line| line.contains("audio") && line.contains("aac")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
