@@ -1341,6 +1341,7 @@ impl eframe::App for BdsStudioApp {
                     ui.separator();
                     self.font_settings(ui, ctx);
                 }
+            }
                 });
         });
     }
