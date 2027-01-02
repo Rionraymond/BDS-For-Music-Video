@@ -511,6 +511,54 @@ mod tests {
     }
 
     #[test]
+    fn exports_mp4_with_bds_source_as_aac_and_keeps_bds_master_sidecar() {
+        use bds_core::encoder::BdsEncoder;
+        use bds_core::Profile;
+
+        let root = std::env::temp_dir().join(format!("bds-video-bds-source-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let visual = root.join("source.mp4");
+        let source = root.join("master.bds");
+        let output = root.join("assembled.mp4");
+
+        let video_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "color=c=blue:s=160x120:r=24", "-t", "1", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&visual).status();
+        let Ok(video_status) = video_status else {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        assert!(video_status.success(), "FFmpeg could not create MP4 visual fixture");
+
+        let frames = 44_100usize;
+        let mut encoder = BdsEncoder::new(Profile::Bds4, 44_100, 16, frames as u64, serde_json::json!({})).unwrap();
+        let left = (0..frames).map(|i| (2.0 * std::f64::consts::PI * 440.0 * i as f64 / 44_100.0).sin() * 0.15).collect::<Vec<_>>();
+        let right = (0..frames).map(|i| (2.0 * std::f64::consts::PI * 330.0 * i as f64 / 44_100.0).sin() * 0.15).collect::<Vec<_>>();
+        encoder.process(&left, &right).unwrap();
+        let bds_bytes = encoder.finalize().unwrap();
+        std::fs::write(&source, &bds_bytes).unwrap();
+
+        let options = AssemblyOptions {
+            visual_path: visual,
+            audio_path: source.clone(),
+            output_path: output.clone(),
+            audio_offset_ms: 0,
+            duration_policy: DurationPolicy::MatchAudio,
+            visual_tail_policy: VisualTailPolicy::HoldLastFrame,
+            compatibility_audio_bitrate: "96k".to_owned(),
+        };
+        let report = assemble_mp4(&options, |_| {}).unwrap();
+        assert_eq!(report.bds_sidecar.as_deref(), Some(source.as_path()));
+        assert_eq!(std::fs::read(&source).unwrap(), bds_bytes, "original BDS master must remain byte-identical");
+        assert!(output.is_file());
+        assert!(duration_matches(1_000, probe_duration_ms(&output).unwrap(), 1_500));
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 3, "temporary decoded WAV must be removed");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn exports_mp4_visual_and_wav_to_verified_mp4_when_ffmpeg_is_available() {
         let root = std::env::temp_dir().join(format!("bds-video-assembly-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
