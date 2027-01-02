@@ -399,3 +399,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added planner regression tests for explicit duration, positive audio offset, match-audio duration with offset, and visual-tail trimming/holding.
 - The new timeline-control commits `0f3e6a554917699476499806f355e64e689713cc` and `3f385d734cf26a9ed2a1880187dac6e88f0d76ad` require fresh CI validation. Do not consider these latest changes verified until the Windows Portable, BDS Video and Reference Workbench workflows complete successfully.
 - Remaining major milestones: real-time video preview/decode/render/seek, waveform visualization, BDS-native soundtrack decode and MP4 track mapping, clean Windows runtime qualification, and real user-media synchronization tests.
+
+## 2027-01-02 — Timeline validation and export verification hardening
+
+- Extended the MP4 assembly post-check beyond stream presence: FFprobe must now report a valid output duration within a 1.5-second tolerance of the requested timeline duration before the file can be published.
+- Added a regression test for the duration-tolerance boundary.
+- Fixed the FFmpeg progress-reader cleanup path so a child-process wait error also closes the receiver, joins the reader thread and removes temporary files.
+- Updated the Video UI design document to distinguish implemented numeric/radio timeline controls from the still-unimplemented draggable timeline and waveform.
+- Validation for the timeline UI, planner tests and media verification changes is running in GitHub Actions; no pass is claimed until all three workflows complete.
