@@ -278,3 +278,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Follow-up compiler validation found the same Rust borrow-check issue pattern in the file-level extended-atom scan: the atom type was borrowed from the header while reading its 64-bit extended size. The atom FourCC is now copied into a fixed array before the mutable read; validation is pending on commit c999900917e2e2290698cdc64457325b728d8dc8.
 
 - Hardened file-level indexing further: the top-level scan now continues after moov to collect all mdat payload ranges, then verifies every indexed sample is fully contained in an mdat payload. It also rejects stsc chunk references and stss sync indexes outside their respective tables. This prevents a structurally plausible offset from accidentally pointing into metadata or beyond a media-data atom.
+
+
+## 2027-01-02 — MP4 composition timestamps (ctts)
+
+- Added bounded parsing for ISO BMFF `ctts` version 0 (unsigned offsets) and version 1 (signed offsets).
+- Each indexed sample now carries both DTS and signed PTS (DTS + composition offset), with overflow checks and strict sample-count matching.
+- Added regression tests for unsigned/signed offsets and malformed count handling.
+- Updated the native Video workspace status text: presentation timestamps now include `ctts`; edit-list timeline mapping is still pending.
+- CI validation for commits `399c5533`, `fd320cab` and `14f9dcbf` is pending. Do not treat the new timestamp support as validated until the latest Rust/web and Windows portable workflows pass.
