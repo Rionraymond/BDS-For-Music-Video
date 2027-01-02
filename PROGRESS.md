@@ -447,3 +447,10 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Artifact `BDS-Studio-Portable` ID `18470991358` (187,665,188 bytes) includes BDS-to-float32 compatibility decoding with cancellation checks between decoder blocks.
 - The subsequent full MP4 + BDS integration-test commit `daa151111a6904366beb703f126b2abeb5c7f78e` has also passed the Windows native test step; its executable/package build is still running. This test covers AAC export, original BDS byte identity, duration and cleanup of the temporary decode WAV.
 - Static first-frame preview is now implemented in main, but its Windows/Rust CI is still pending.
+
+
+## 2027-01-02 — Static preview CI regression fix
+
+- The Rust CI run `53311150880` exposed a preview fixture mismatch: the FFmpeg scale filter enlarged a 160×120 source frame to 720×540 even though the preview is intended only to fit within a 960×540 bound.
+- Updated the filter to cap each dimension at the source size and the preview bound, preserving native dimensions for smaller videos instead of upscaling them.
+- This is a targeted regression fix; the corrected Rust and Windows packaging workflows must complete before the preview checkpoint is marked validated.
