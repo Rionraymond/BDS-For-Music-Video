@@ -333,3 +333,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added an end-to-end native media assembly regression test that generates a PNG still image and WAV soundtrack with FFmpeg, exports MP4 with AAC compatibility audio, and verifies the output streams using FFprobe.
 - Corrected the Video workspace's explanatory text so it no longer implies that the new assembly export is only a metadata-inspection feature. It now distinguishes working export from unfinished live preview/playback and native BDS-in-MP4 mapping.
 - Validation of the new end-to-end test and UI wording is pending the workflows triggered by the follow-up commits.
+
+
+## 2027-01-02 — CI green checkpoint and concurrent-export temp-file isolation
+
+- Verified all three workflows on main commit `174a2ea10b599dac3d0121139deca9952a8ccbb0`: Windows Portable run `53290834384`, BDS Video CI run `53290834433`, and Reference Workbench CI run `53290834485` all completed successfully.
+- The Windows Portable workflow completed the native shell tests/build, bundled FFmpeg and FFprobe, assembled the portable package, and uploaded artifact `BDS-Studio-Portable` (artifact ID `18462164620`, 187,634,805 bytes; SHA-256 `398b2bc31b733e38856eed4aa0572ac76b7d005bac9ba6c32c35f2700d2b22d3`). This is still an experimental CI artifact; a clean-machine Windows launch and real media playback/export session have not been performed here.
+- Added process-specific names to media-export temporary MP4 files. Concurrent export jobs no longer share the same predictable temporary filename for a given destination, reducing accidental temp-file collisions. Updated the unit test accordingly.
+- Next validation is the CI run triggered by this hardening change. Remaining major milestones include real MP4/MOV-source integration coverage, clean Windows runtime qualification, exact export progress, native video decode/render/seek, and a formally specified BDS-in-MP4 mapping. Native BDS soundtrack muxing is not claimed complete.
