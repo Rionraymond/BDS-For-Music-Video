@@ -16,7 +16,7 @@ Add a first-class **Video + Audio** assembly workflow inside the existing BDS Vi
 7. Validate the resulting container, track presence, durations, timestamps, and audio/video synchronization before reporting success.
 
 ## BDS-native output policy
-- When the selected source is BDS, BDS Studio decodes it in bounded blocks to a temporary PCM WAV for AAC compatibility encoding, then removes that temporary file. The original `.bds` remains unchanged as the high-quality master sidecar.
+- When the selected source is BDS, BDS Studio decodes it in bounded blocks to a temporary float32 PCM WAV at the original sample rate for AAC compatibility encoding, then removes that temporary file. This avoids an additional integer quantization/clipping stage before AAC. The original `.bds` remains unchanged as the high-quality master sidecar.
 - MP4 compatibility audio remains a separate, lower-bitrate lossy AAC track so ordinary players can still produce sound. Do not label a lossy stream as PCM.
 - This is not native BDS-in-MP4 muxing: the BDS master is still a separate sidecar until a formal sample-entry/container mapping is specified and tested.
 - Keep the compatibility stream configurable, with a conservative default around 96 kbps; allow lower rates where appropriate.
