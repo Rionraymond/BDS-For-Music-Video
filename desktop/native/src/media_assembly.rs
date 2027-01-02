@@ -406,7 +406,7 @@ mod tests {
         assert_eq!(reader.spec().sample_rate, 44_100);
         assert_eq!(reader.spec().channels, 2);
         assert_eq!(reader.spec().bits_per_sample, 16);
-        assert_eq!(reader.duration(), (frames * 2) as u32);
+        assert_eq!(reader.duration(), frames as u32);
         drop(reader);
         drop(temporary);
         assert!(!root.join(".music-video.mp4").exists());
