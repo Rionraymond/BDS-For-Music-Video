@@ -7,6 +7,12 @@ concurrency:
 on:
   push:
     branches: [main, feature/**]
+    paths:
+      - 'desktop/native/**'
+      - 'audio/bds/rust/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/native-windows.yml'
   workflow_dispatch:
 
 permissions:
