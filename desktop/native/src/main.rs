@@ -20,6 +20,9 @@ enum ModulePage { Home, Converter, Player, Video, Settings }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum VolumePath { Hardware, Software }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VideoDurationMode { MatchAudio, MatchVisual, Explicit }
+
 fn format_playback_position(position_ns: u64) -> String {
     let total_seconds = position_ns / 1_000_000_000;
     let hours = total_seconds / 3_600;
@@ -118,7 +121,9 @@ struct BdsStudioApp {
     video_assembly_status: Option<String>,
     media_assembly_receiver: Option<Receiver<(String, Option<Result<media_assembly::AssemblyReport, String>>)>>,
     video_audio_offset_ms: i64,
-    video_match_audio_duration: bool,
+    video_duration_mode: VideoDurationMode,
+    video_explicit_duration_seconds: u32,
+    video_hold_last_frame: bool,
     video_compatibility_bitrate_kbps: u32,
     media_assembly_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
@@ -173,7 +178,9 @@ impl Default for BdsStudioApp {
             video_assembly_status: None,
             media_assembly_receiver: None,
             video_audio_offset_ms: 0,
-            video_match_audio_duration: true,
+            video_duration_mode: VideoDurationMode::MatchAudio,
+            video_explicit_duration_seconds: 180,
+            video_hold_last_frame: true,
             video_compatibility_bitrate_kbps: 96,
             media_assembly_cancel: None,
         }
@@ -1115,10 +1122,27 @@ impl eframe::App for BdsStudioApp {
                         ui.label("Audio offset (ms)");
                         ui.add(egui::DragValue::new(&mut self.video_audio_offset_ms).speed(10).range(-600_000..=600_000));
                     });
-                    ui.horizontal(|ui| {
-                        ui.label("Output duration");
-                        ui.radio_value(&mut self.video_match_audio_duration, true, "Match soundtrack");
-                        ui.radio_value(&mut self.video_match_audio_duration, false, "Match visual");
+                    ui.group(|ui| {
+                        ui.strong("Timeline settings");
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("Output duration");
+                            ui.radio_value(&mut self.video_duration_mode, VideoDurationMode::MatchAudio, "Match soundtrack");
+                            ui.radio_value(&mut self.video_duration_mode, VideoDurationMode::MatchVisual, "Match visual");
+                            ui.radio_value(&mut self.video_duration_mode, VideoDurationMode::Explicit, "Custom");
+                        });
+                        if self.video_duration_mode == VideoDurationMode::Explicit {
+                            ui.horizontal(|ui| {
+                                ui.label("Custom duration");
+                                ui.add(egui::DragValue::new(&mut self.video_explicit_duration_seconds)
+                                    .range(1..=86_400).speed(1).suffix(" seconds"));
+                            });
+                        }
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("When visual ends first");
+                            ui.radio_value(&mut self.video_hold_last_frame, true, "Hold final frame");
+                            ui.radio_value(&mut self.video_hold_last_frame, false, "Trim to duration");
+                        });
+                        ui.weak("Hold final frame applies to moving video when the selected output duration is longer. Still images are looped for the export duration.");
                     });
                     ui.horizontal(|ui| {
                         ui.label("AAC compatibility bitrate");
@@ -1142,12 +1166,18 @@ impl eframe::App for BdsStudioApp {
                                     let options = media_assembly::AssemblyOptions {
                                         visual_path, audio_path, output_path,
                                         audio_offset_ms: self.video_audio_offset_ms,
-                                        duration_policy: if self.video_match_audio_duration {
-                                            video_audio_assembly::DurationPolicy::MatchAudio
-                                        } else {
-                                            video_audio_assembly::DurationPolicy::MatchVideo
+                                        duration_policy: match self.video_duration_mode {
+                                            VideoDurationMode::MatchAudio => video_audio_assembly::DurationPolicy::MatchAudio,
+                                            VideoDurationMode::MatchVisual => video_audio_assembly::DurationPolicy::MatchVideo,
+                                            VideoDurationMode::Explicit => video_audio_assembly::DurationPolicy::Explicit(
+                                                u64::from(self.video_explicit_duration_seconds) * 1_000
+                                            ),
                                         },
-                                        visual_tail_policy: video_audio_assembly::VisualTailPolicy::HoldLastFrame,
+                                        visual_tail_policy: if self.video_hold_last_frame {
+                                            video_audio_assembly::VisualTailPolicy::HoldLastFrame
+                                        } else {
+                                            video_audio_assembly::VisualTailPolicy::TrimVideo
+                                        },
                                         compatibility_audio_bitrate: format!("{}k", self.video_compatibility_bitrate_kbps),
                                     };
                                     self.video_error = None;
