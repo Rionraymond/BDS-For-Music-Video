@@ -6,6 +6,23 @@ use std::process::{Command, Stdio};
 
 use crate::video_audio_assembly::{plan_timeline, DurationPolicy, TimelineRequest, VisualTailPolicy};
 
+fn ffprobe_path() -> PathBuf {
+    let executable = if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" };
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.join("bin").join(executable)))
+        .filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from(executable))
+}
+
+fn probe_duration_ms(path: &Path) -> Result<u64, String> {
+    let output = Command::new(ffprobe_path())
+        .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"])
+        .arg(path).output().map_err(|e| format!("Could not start FFprobe: {e}"))?;
+    if !output.status.success() { return Err(format!("FFprobe could not inspect {}", path.display())); }
+    let value = String::from_utf8_lossy(&output.stdout).trim().parse::<f64>()
+        .map_err(|_| "FFprobe returned an invalid duration")?;
+    if !value.is_finite() || value <= 0.0 { return Err("Media duration must be greater than zero".into()); }
+    Ok((value * 1000.0).round().min(u64::MAX as f64) as u64)
+}
+
 #[derive(Debug, Clone)]
 pub struct AssemblyOptions {
     pub visual_path: PathBuf,
@@ -56,21 +73,38 @@ where F: FnMut(&str) {
     if !["wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"].contains(&audio_ext.as_str()) {
         return Err("Unsupported soundtrack. Choose WAV, FLAC, MP3, M4A, AAC or OGG".into());
     }
+    let visual_duration = probe_duration_ms(&options.visual_path)?;
+    let audio_duration = probe_duration_ms(&options.audio_path)?;
+    let plan = plan_timeline(TimelineRequest {
+        video_duration_ms: visual_duration,
+        audio_duration_ms: audio_duration,
+        audio_offset_ms: options.audio_offset_ms,
+        duration_policy: options.duration_policy,
+        visual_tail_policy: options.visual_tail_policy,
+    }).map_err(str::to_owned)?;
     let temporary = temporary_output(&options.output_path);
     let mut command = Command::new(ffmpeg_path());
-    command.arg("-hide_banner").arg("-nostdin").arg("-y")
-        .arg("-i").arg(&options.visual_path)
-        .arg("-i").arg(&options.audio_path);
+    command.arg("-hide_banner").arg("-nostdin").arg("-y");
     if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
         command.arg("-loop").arg("1");
     }
-    command.arg("-map").arg("0:v:0").arg("-map").arg("1:a:0")
-        .arg("-c:v").arg("copy")
-        .arg("-c:a").arg("aac").arg("-b:a").arg(&options.compatibility_audio_bitrate)
-        .arg("-movflags").arg("+faststart")
-        .arg("-shortest")
-        .arg(&temporary)
-        .stdin(Stdio::null());
+    command.arg("-i").arg(&options.visual_path);
+    if options.audio_offset_ms != 0 {
+        command.arg("-itsoffset").arg(format!("{:.3}", options.audio_offset_ms as f64 / 1000.0));
+    }
+    command.arg("-i").arg(&options.audio_path)
+        .arg("-map").arg("0:v:0").arg("-map").arg("1:a:0");
+    if options.visual_tail_policy == VisualTailPolicy::HoldLastFrame && plan.output_duration_ms > visual_duration {
+        command.arg("-vf").arg(format!("tpad=stop_mode=clone:stop_duration={:.3}", (plan.output_duration_ms - visual_duration) as f64 / 1000.0));
+    }
+    command.arg("-af").arg("apad")
+        .arg("-t").arg(format!("{:.3}", plan.output_duration_ms as f64 / 1000.0))
+        .arg("-c:v").arg(if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") { "libx264" } else { "copy" });
+    if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        command.arg("-pix_fmt").arg("yuv420p").arg("-r").arg("30");
+    }
+    command.arg("-c:a").arg("aac").arg("-b:a").arg(&options.compatibility_audio_bitrate)
+        .arg("-movflags").arg("+faststart").arg(&temporary).stdin(Stdio::null());
     progress("Starting FFmpeg compatibility export…");
     let output = command.output().map_err(|e| format!("Could not start bundled/system FFmpeg: {e}"))?;
     if !output.status.success() {
@@ -90,7 +124,7 @@ where F: FnMut(&str) {
     let _ = sidecar;
     Ok(AssemblyReport {
         output_path: options.output_path.clone(),
-        duration_ms: 0,
+        duration_ms: plan.output_duration_ms,
         compatibility_audio: format!("AAC {}", options.compatibility_audio_bitrate),
         bds_sidecar: None,
     })
