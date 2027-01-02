@@ -113,6 +113,7 @@ struct BdsStudioApp {
     video_audio_offset_ms: i64,
     video_match_audio_duration: bool,
     video_compatibility_bitrate_kbps: u32,
+    media_assembly_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Default for BdsStudioApp {
@@ -167,6 +168,7 @@ impl Default for BdsStudioApp {
             video_audio_offset_ms: 0,
             video_match_audio_duration: true,
             video_compatibility_bitrate_kbps: 96,
+            media_assembly_cancel: None,
         }
     }
 }
@@ -938,10 +940,17 @@ impl eframe::App for BdsStudioApp {
                                 Err(error) => self.video_error = Some(error),
                             }
                             self.media_assembly_receiver = None;
+                            self.media_assembly_cancel = None;
                         }
                     }
                     if let Some(status) = &self.video_assembly_status {
                         ui.colored_label(egui::Color32::LIGHT_BLUE, status);
+                    }
+                    if self.media_assembly_receiver.is_some() && ui.button("Cancel export").clicked() {
+                        if let Some(cancel) = &self.media_assembly_cancel {
+                            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        self.video_assembly_status = Some("Cancelling export…".to_owned());
                     }
                     ui.separator();
                     ui.heading("Create music video");
@@ -989,10 +998,12 @@ impl eframe::App for BdsStudioApp {
                                     self.video_assembly_status = Some("Preparing export…".to_owned());
                                     let (sender, receiver) = mpsc::channel();
                                     self.media_assembly_receiver = Some(receiver);
+                                    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                                    self.media_assembly_cancel = Some(cancel.clone());
                                     thread::spawn(move || {
-                                        let result = media_assembly::assemble_mp4(&options, |stage| {
+                                        let result = media_assembly::assemble_mp4_cancellable(&options, |stage| {
                                             let _ = sender.send((stage.to_owned(), None));
-                                        });
+                                        }, cancel);
                                         let _ = sender.send(("Export finished".to_owned(), Some(result)));
                                     });
                                 }
