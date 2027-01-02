@@ -752,9 +752,12 @@ impl eframe::App for BdsStudioApp {
             visuals.selection.bg_fill = egui::Color32::from_rgb(145, 48, 55);
             visuals.selection.stroke.color = egui::Color32::from_rgb(239, 105, 110);
             visuals.hyperlink_color = egui::Color32::from_rgb(225, 126, 128);
-            visuals.window_stroke.color = egui::Color32::from_rgb(54, 58, 68);
-            visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(45, 49, 58);
-            visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(58, 63, 74);
+            visuals.window_stroke.color = egui::Color32::from_rgb(76, 83, 98);
+            // Translucent surfaces suggest liquid glass; egui does not provide true backdrop blur.
+            visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgba_unmultiplied(35, 39, 48, 226);
+            visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgba_unmultiplied(112, 122, 142, 105);
+            visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(67, 74, 88);
+            visuals.widgets.hovered.bg_stroke.color = egui::Color32::from_rgb(145, 153, 171);
             let mut style = (*ctx.style()).clone();
             style.spacing.item_spacing = egui::vec2(10.0, 9.0);
             style.spacing.button_padding = egui::vec2(12.0, 8.0);
@@ -802,6 +805,10 @@ impl eframe::App for BdsStudioApp {
             .frame(egui::Frame::new().fill(egui::Color32::from_rgb(17, 19, 24))
                 .inner_margin(egui::Margin { left: 14, right: 14, top: 18, bottom: 12 }))
             .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("navigation_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("B").size(25.0).strong()
                         .color(egui::Color32::from_rgb(230, 91, 96)));
@@ -835,6 +842,7 @@ impl eframe::App for BdsStudioApp {
                     ui.label(egui::RichText::new("Build 0.2 · Experimental").small()
                         .color(egui::Color32::from_rgb(220, 165, 94)));
                 });
+                    });
             });
 
         egui::TopBottomPanel::bottom("studio_status")
@@ -858,6 +866,11 @@ impl eframe::App for BdsStudioApp {
             });
 
         egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("workspace_content_scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
             ui.add_space(10.0);
             match self.page {
                 ModulePage::Home => {
@@ -1328,7 +1341,7 @@ impl eframe::App for BdsStudioApp {
                     ui.separator();
                     self.font_settings(ui, ctx);
                 }
-            }
+                });
         });
     }
 }
