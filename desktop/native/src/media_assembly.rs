@@ -415,7 +415,12 @@ mod tests {
         assert_eq!(reader.duration(), frames as u32);
         drop(reader);
         drop(temporary);
-        assert!(!root.join(".music-video.mp4").exists());
+
+        let cancelled = AtomicBool::new(true);
+        assert!(decode_bds_to_compatibility_wav(&source, &output, &cancelled)
+            .unwrap_err().contains("cancelled"));
+        let remaining = std::fs::read_dir(&root).unwrap().count();
+        assert_eq!(remaining, 1, "cancelled decode must remove its temporary WAV");
         let _ = std::fs::remove_dir_all(&root);
     }
 
