@@ -311,3 +311,6 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - CI has been triggered by the commits above; results must be checked before treating this batch as passing.
 
 - Added native UI controls for soundtrack offset, output-duration policy (match soundtrack / match visual), and AAC compatibility bitrate. The export job consumes these values when it starts.
+
+- Added cooperative FFmpeg process cancellation: the UI exposes a Cancel export action, the worker polls the cancellation flag, terminates FFmpeg, and removes the temporary output.
+- The export remains a first compatibility path; exact percentage progress, fade controls, BDS decode/track packaging, and full media playback remain future work.
