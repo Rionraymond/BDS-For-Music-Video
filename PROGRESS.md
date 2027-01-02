@@ -371,3 +371,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 
 
 - Refined progress semantics: 99% is the encode-time ceiling; 100% is emitted only after structural/stream verification and safe publication succeed.
+
+## 2027-01-02 — Graphite UI foundation and Windows portable artifact
+
+- Applied the first visual UI pass to the native egui desktop shell: graphite/dark surfaces, restrained red accent, clearer application header, grouped workspace navigation, and a three-column Overview dashboard.
+- Added direct Overview actions to open Converter, Player and Video workspaces. This is a real native UI code change, not a mockup.
+- Kept feature-status copy conservative: video preview/playback, device-level output qualification and other unfinished functions remain explicitly marked as in progress.
+- The preceding main commit `cd9ec4fe66701be3d5dc9cb595320ba04b8992fe` passed Windows Portable and BDS Video CI. Its Windows job built the release executable, bundled FFmpeg/FFprobe, assembled and uploaded `BDS-Studio-Portable` artifact ID `18466012477` (187,647,032 bytes; SHA-256 `23dd1028e3e813bce6cf608ed2393eba605edbc3862de808f2e6c2ca5601b5e4`).
+- The artifact is an experimental portable development build; clean-machine launch and real-media end-to-end qualification have not been completed. The graphite UI changes in the subsequent commit still require their own Windows CI run before they are included in a newly qualified package.
