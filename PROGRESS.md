@@ -424,3 +424,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Windows Portable run `53310141907` on commit `a3b59caa2213d2bf17cea1943d7d02a82e69a541` completed successfully, including `cargo test -p bds-video-native`, release build, FFmpeg/FFprobe bundling and ZIP packaging.
 - The resulting intermediate `BDS-Studio-Portable` artifact is ID `18471126581` (187,665,175 bytes). It includes BDS soundtrack decoding to float32 PCM for AAC compatibility export and the updated Player/Converter/timeline UI available at that commit.
 - This is not the newest code snapshot: later commits add cancellation during BDS decoding, full MP4+BDS integration coverage, publication-failure cleanup and workflow concurrency/path filters. Those later changes still require CI validation before a replacement artifact is treated as current.
+
+## 2027-01-02 — CI queue management and finalization cleanup
+
+- Added per-workflow concurrency groups with `cancel-in-progress` so newer runs on the same branch supersede older runs instead of accumulating indefinitely.
+- Added source-path filters: Rust/web CI runs for engine, desktop, web or workspace changes; native Windows packaging runs for native desktop/BDS engine changes; the legacy reference workbench compile check runs for web/Tauri changes. Documentation-only edits no longer needlessly rebuild all targets.
+- The first concurrency edit placed the block inside the `on` section and produced invalid workflow attempts. The YAML was corrected to make `concurrency` a root-level workflow key; path filters were then applied. The corrected workflow definitions still need their own Actions confirmation.
+- Hardened media export finalization so a failed atomic publication also removes the temporary MP4 rather than leaving an orphaned file.
+- Latest main includes these workflow and cleanup changes; do not treat the newest revision as release-qualified until its applicable Actions runs complete.
