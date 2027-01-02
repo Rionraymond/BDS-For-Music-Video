@@ -60,6 +60,70 @@ fn validate_bitrate(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+struct TemporaryCompatibilityWav {
+    path: PathBuf,
+}
+impl Drop for TemporaryCompatibilityWav {
+    fn drop(&mut self) { let _ = std::fs::remove_file(&self.path); }
+}
+
+fn decode_bds_to_compatibility_wav(source: &Path, output: &Path) -> Result<(TemporaryCompatibilityWav, u64), String> {
+    let input = std::fs::File::open(source).map_err(|e| format!("Cannot open BDS soundtrack: {e}"))?;
+    let mut decoder = bds_core::decoder::BdsStreamDecoder::new(input)
+        .map_err(|e| format!("Cannot initialize BDS decoder: {e}"))?;
+    let sample_rate = decoder.sample_rate();
+    let bit_depth = decoder.bit_depth();
+    let declared_frames = decoder.declared_frames();
+    if !matches!(bit_depth, 16 | 24) {
+        return Err(format!("Unsupported BDS PCM precision: {bit_depth}-bit"));
+    }
+    let name = output.file_name().unwrap_or_default().to_string_lossy();
+    let sequence = TEMPORARY_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let wav_path = output.with_file_name(format!(
+        ".{name}.{}.{}.bds-compat.wav", std::process::id(), sequence
+    ));
+    let temporary = TemporaryCompatibilityWav { path: wav_path.clone() };
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate,
+        bits_per_sample: bit_depth as u16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&wav_path, spec)
+        .map_err(|e| format!("Cannot create temporary BDS compatibility WAV: {e}"))?;
+    let scale = (1_i64 << (bit_depth - 1)) as f64;
+    let min_sample = -(1_i64 << (bit_depth - 1));
+    let max_sample = (1_i64 << (bit_depth - 1)) - 1;
+    let mut written_frames = 0u64;
+    while let Some(block) = decoder.read_next_block(64 * 1024)
+        .map_err(|e| format!("BDS soundtrack decoding failed (including payload integrity checks): {e}"))? {
+        if block.left.len() != block.right.len() {
+            return Err("BDS decoder returned mismatched stereo channel lengths".into());
+        }
+        for (left, right) in block.left.iter().zip(&block.right) {
+            for sample in [*left, *right] {
+                if !sample.is_finite() || !(-1.0..=1.0).contains(&sample) {
+                    return Err("Decoded BDS sample is outside the supported PCM range; no clipping is applied".into());
+                }
+                let quantized = if sample <= -1.0 {
+                    min_sample
+                } else {
+                    ((sample * scale).round() as i64).clamp(min_sample, max_sample)
+                };
+                writer.write_sample(quantized as i32)
+                    .map_err(|e| format!("Cannot write decoded BDS compatibility sample: {e}"))?;
+            }
+        }
+        written_frames = written_frames.checked_add(block.left.len() as u64)
+            .ok_or("Decoded BDS frame count overflow")?;
+    }
+    if written_frames != declared_frames {
+        return Err(format!("BDS decoder emitted {written_frames} frames; header declares {declared_frames}"));
+    }
+    writer.finalize().map_err(|e| format!("Cannot finalize temporary BDS compatibility WAV: {e}"))?;
+    Ok((temporary, declared_frames))
+}
+
 pub fn assemble_mp4<F>(options: &AssemblyOptions, progress: F) -> Result<AssemblyReport, String>
 where F: FnMut(&str) {
     assemble_mp4_cancellable(options, progress, Arc::new(AtomicBool::new(false)))
@@ -80,14 +144,19 @@ where F: FnMut(&str) {
         return Err("Visual source must be MP4, M4V, MOV, PNG, JPG or WebP".into());
     }
     let audio_ext = options.audio_path.extension().and_then(|v| v.to_str()).unwrap_or("").to_ascii_lowercase();
-    if audio_ext == "bds" {
-        return Err("Direct BDS decoding is not yet connected to the MP4 export pipeline. Use a WAV/FLAC compatibility source; keep the original .bds as the lossless BDS soundtrack sidecar.".into());
-    }
-    if !["wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"].contains(&audio_ext.as_str()) {
-        return Err("Unsupported soundtrack. Choose WAV, FLAC, MP3, M4A, AAC or OGG".into());
+    let is_bds_source = audio_ext == "bds";
+    if !is_bds_source && !["wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"].contains(&audio_ext.as_str()) {
+        return Err("Unsupported soundtrack. Choose BDS, WAV, FLAC, MP3, M4A, AAC or OGG".into());
     }
     let is_still_image = matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp");
-    let audio_duration = probe_duration_ms(&options.audio_path)?;
+    let compatibility_wav = if is_bds_source {
+        Some(decode_bds_to_compatibility_wav(&options.audio_path, &options.output_path)?.0)
+    } else {
+        None
+    };
+    let audio_input_path = compatibility_wav.as_ref().map(|wav| wav.path.as_path())
+        .unwrap_or(options.audio_path.as_path());
+    let audio_duration = probe_duration_ms(audio_input_path)?;
     // Still images have no intrinsic media duration. Treat the soundtrack duration
     // as the visual source duration so the default MatchVideo policy remains useful.
     let visual_duration = if is_still_image {
@@ -110,7 +179,7 @@ where F: FnMut(&str) {
         command.arg("-loop").arg("1");
     }
     command.arg("-i").arg(&options.visual_path);
-    command.arg("-i").arg(&options.audio_path)
+    command.arg("-i").arg(audio_input_path)
         .arg("-map").arg("0:v:0").arg("-map").arg("1:a:0");
     if options.visual_tail_policy == VisualTailPolicy::HoldLastFrame && plan.output_duration_ms > visual_duration {
         command.arg("-vf").arg(format!("tpad=stop_mode=clone:stop_duration={:.3}", (plan.output_duration_ms - visual_duration) as f64 / 1000.0));
@@ -270,7 +339,7 @@ where F: FnMut(&str) {
         output_path: options.output_path.clone(),
         duration_ms: plan.output_duration_ms,
         compatibility_audio: format!("AAC {}", options.compatibility_audio_bitrate),
-        bds_sidecar: None,
+        bds_sidecar: if is_bds_source { Some(options.audio_path.clone()) } else { None },
     })
 }
 
