@@ -20,6 +20,18 @@ jobs:
         run: cargo test -p bds-video-native
       - name: Build unified BDS Studio executable
         run: cargo build --release -p bds-video-native
+      - name: Bundle FFmpeg and FFprobe for portable media export
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ffmpeg = (Get-Command ffmpeg.exe -ErrorAction Stop).Source
+          $ffprobe = (Get-Command ffprobe.exe -ErrorAction Stop).Source
+          New-Item -ItemType Directory -Force -Path "dist/BDS-Studio/bin" | Out-Null
+          Copy-Item $ffmpeg "dist/BDS-Studio/bin/ffmpeg.exe"
+          Copy-Item $ffprobe "dist/BDS-Studio/bin/ffprobe.exe"
+          if (!(Test-Path "dist/BDS-Studio/bin/ffmpeg.exe") -or !(Test-Path "dist/BDS-Studio/bin/ffprobe.exe")) {
+            throw "FFmpeg portable runtime files were not bundled."
+          }
       - name: Assemble portable BDS Studio package
         shell: pwsh
         run: |
@@ -33,9 +45,9 @@ jobs:
 
           Run BDS-Studio.exe directly. This is an experimental development build.
           The application shell contains Converter, Player and Video workspaces.
-          Stereo PCM WAV to BDS conversion and shared-mode BDS playback are
-          experimental. FLAC conversion, exclusive/bit-perfect output and native
-          video playback are not qualified or complete.
+          FFmpeg and FFprobe are bundled in bin for the experimental MP4 export path.
+          BDS-native audio inside MP4, native video playback and bit-perfect output
+          are not qualified or complete.
           "@ | Set-Content "dist/BDS-Studio/README.txt" -Encoding UTF8
           Compress-Archive -Path "dist/BDS-Studio/*" -DestinationPath "dist/BDS-Studio-Portable.zip" -Force
       - uses: actions/upload-artifact@v4
