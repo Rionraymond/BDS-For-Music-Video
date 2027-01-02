@@ -129,6 +129,7 @@ struct BdsStudioApp {
     video_hold_last_frame: bool,
     video_compatibility_bitrate_kbps: u32,
     media_assembly_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    theme_initialized: bool,
 }
 
 impl Default for BdsStudioApp {
@@ -189,6 +190,7 @@ impl Default for BdsStudioApp {
             video_hold_last_frame: true,
             video_compatibility_bitrate_kbps: 96,
             media_assembly_cancel: None,
+            theme_initialized: false,
         }
     }
 }
@@ -733,31 +735,34 @@ impl BdsStudioApp {
 
 impl eframe::App for BdsStudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = egui::Color32::from_rgb(20, 22, 27);
-        visuals.window_fill = egui::Color32::from_rgb(25, 28, 34);
-        visuals.extreme_bg_color = egui::Color32::from_rgb(13, 15, 19);
-        visuals.faint_bg_color = egui::Color32::from_rgb(31, 34, 41);
-        visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(29, 32, 39);
-        visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_rgb(218, 221, 229);
-        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(39, 43, 52);
-        visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(225, 227, 233);
-        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(54, 60, 72);
-        visuals.widgets.hovered.fg_stroke.color = egui::Color32::WHITE;
-        visuals.widgets.active.bg_fill = egui::Color32::from_rgb(190, 63, 68);
-        visuals.widgets.active.fg_stroke.color = egui::Color32::WHITE;
-        visuals.selection.bg_fill = egui::Color32::from_rgb(145, 48, 55);
-        visuals.selection.stroke.color = egui::Color32::from_rgb(239, 105, 110);
-        visuals.hyperlink_color = egui::Color32::from_rgb(225, 126, 128);
-        visuals.window_stroke.color = egui::Color32::from_rgb(54, 58, 68);
-        visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(45, 49, 58);
-        visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(58, 63, 74);
-        let mut style = (*ctx.style()).clone();
-        style.spacing.item_spacing = egui::vec2(10.0, 9.0);
-        style.spacing.button_padding = egui::vec2(12.0, 8.0);
-        style.spacing.indent = 18.0;
-        ctx.set_style(style);
-        ctx.set_visuals(visuals);
+        if !self.theme_initialized {
+            let mut visuals = egui::Visuals::dark();
+            visuals.panel_fill = egui::Color32::from_rgb(20, 22, 27);
+            visuals.window_fill = egui::Color32::from_rgb(25, 28, 34);
+            visuals.extreme_bg_color = egui::Color32::from_rgb(13, 15, 19);
+            visuals.faint_bg_color = egui::Color32::from_rgb(31, 34, 41);
+            visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(29, 32, 39);
+            visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_rgb(218, 221, 229);
+            visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(39, 43, 52);
+            visuals.widgets.inactive.fg_stroke.color = egui::Color32::from_rgb(225, 227, 233);
+            visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(54, 60, 72);
+            visuals.widgets.hovered.fg_stroke.color = egui::Color32::WHITE;
+            visuals.widgets.active.bg_fill = egui::Color32::from_rgb(190, 63, 68);
+            visuals.widgets.active.fg_stroke.color = egui::Color32::WHITE;
+            visuals.selection.bg_fill = egui::Color32::from_rgb(145, 48, 55);
+            visuals.selection.stroke.color = egui::Color32::from_rgb(239, 105, 110);
+            visuals.hyperlink_color = egui::Color32::from_rgb(225, 126, 128);
+            visuals.window_stroke.color = egui::Color32::from_rgb(54, 58, 68);
+            visuals.widgets.noninteractive.bg_stroke.color = egui::Color32::from_rgb(45, 49, 58);
+            visuals.widgets.inactive.bg_stroke.color = egui::Color32::from_rgb(58, 63, 74);
+            let mut style = (*ctx.style()).clone();
+            style.spacing.item_spacing = egui::vec2(10.0, 9.0);
+            style.spacing.button_padding = egui::vec2(12.0, 8.0);
+            style.spacing.indent = 18.0;
+            ctx.set_style(style);
+            ctx.set_visuals(visuals);
+            self.theme_initialized = true;
+        }
         self.initialize_font(ctx);
         self.refresh_playback_status();
         self.refresh_converter_status();
@@ -988,10 +993,11 @@ impl eframe::App for BdsStudioApp {
                     ui.separator();
                     ui.group(|ui| {
                         ui.horizontal_top(|ui| {
-                            if let Some((width, height, rgba)) = &self.album_art_rgba {
-                                if self.album_art_texture.is_none() {
-                                    let color_image = egui::ColorImage::from_rgba_unmultiplied([*width, *height], rgba);
+                            if self.album_art_texture.is_none() {
+                                if let Some((width, height, rgba)) = self.album_art_rgba.take() {
+                                    let color_image = egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba);
                                     self.album_art_texture = Some(ui.ctx().load_texture("bds-album-art", color_image, egui::TextureOptions::LINEAR));
+                                    // The GPU texture is now the retained copy; release the CPU RGBA buffer.
                                 }
                             }
                             if let Some(texture) = &self.album_art_texture {
