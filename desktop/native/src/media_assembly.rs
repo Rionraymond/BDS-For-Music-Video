@@ -124,6 +124,20 @@ where F: FnMut(&str) {
         let _ = std::fs::remove_file(&temporary);
         format!("Generated MP4 failed structural verification: {e}")
     })?;
+    let stream_check = Command::new(ffprobe_path())
+        .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name", "-of", "csv=p=0"])
+        .arg(&temporary).output()
+        .map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Could not verify MP4 streams with FFprobe: {e}") })?;
+    if !stream_check.status.success() {
+        let _ = std::fs::remove_file(&temporary);
+        return Err("FFprobe could not verify the exported MP4 streams".into());
+    }
+    let streams = String::from_utf8_lossy(&stream_check.stdout).to_ascii_lowercase();
+    if !streams.lines().any(|line| line.starts_with("video,"))
+        || !streams.lines().any(|line| line.contains("audio") && line.contains("aac")) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("Export verification failed: expected a video stream and AAC audio stream, got: {}", streams.trim()));
+    }
     std::fs::rename(&temporary, &options.output_path)
         .map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Could not publish output file: {e}") })?;
     Ok(AssemblyReport {
