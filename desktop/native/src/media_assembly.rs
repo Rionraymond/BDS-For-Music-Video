@@ -99,9 +99,15 @@ where F: FnMut(&str) {
     }
     command.arg("-af").arg("apad")
         .arg("-t").arg(format!("{:.3}", plan.output_duration_ms as f64 / 1000.0))
-        .arg("-c:v").arg(if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") { "libx264" } else { "copy" });
-    if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
-        command.arg("-pix_fmt").arg("yuv420p").arg("-r").arg("30");
+        .arg("-c:v").arg(if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp")
+            || (options.visual_tail_policy == VisualTailPolicy::HoldLastFrame && plan.output_duration_ms > visual_duration)
+            { "libx264" } else { "copy" });
+    if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp")
+        || (options.visual_tail_policy == VisualTailPolicy::HoldLastFrame && plan.output_duration_ms > visual_duration) {
+        command.arg("-pix_fmt").arg("yuv420p");
+        if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+            command.arg("-r").arg("30");
+        }
     }
     command.arg("-c:a").arg("aac").arg("-b:a").arg(&options.compatibility_audio_bitrate)
         .arg("-movflags").arg("+faststart").arg(&temporary).stdin(Stdio::null());
@@ -120,8 +126,6 @@ where F: FnMut(&str) {
     })?;
     std::fs::rename(&temporary, &options.output_path)
         .map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Could not publish output file: {e}") })?;
-    let sidecar = if audio_ext == "bds" { Some(options.audio_path.clone()) } else { None };
-    let _ = sidecar;
     Ok(AssemblyReport {
         output_path: options.output_path.clone(),
         duration_ms: plan.output_duration_ms,
