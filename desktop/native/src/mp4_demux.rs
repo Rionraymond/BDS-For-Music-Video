@@ -433,4 +433,30 @@ mod tests {
         moov[position..position+4].copy_from_slice(&4u32.to_be_bytes());
         assert!(parse_track_sample_table(&moov[8..], 7, file_len).is_err());
     }
+    #[test]
+    fn parses_unsigned_and_signed_composition_offsets() {
+        let mut version_zero = vec![0, 0, 0, 0];
+        version_zero.extend_from_slice(&2u32.to_be_bytes());
+        version_zero.extend_from_slice(&1u32.to_be_bytes());
+        version_zero.extend_from_slice(&900u32.to_be_bytes());
+        version_zero.extend_from_slice(&2u32.to_be_bytes());
+        version_zero.extend_from_slice(&0u32.to_be_bytes());
+        assert_eq!(parse_ctts(&version_zero).unwrap(), vec![(1, 900), (2, 0)]);
+
+        let mut version_one = vec![1, 0, 0, 0];
+        version_one.extend_from_slice(&1u32.to_be_bytes());
+        version_one.extend_from_slice(&3u32.to_be_bytes());
+        version_one.extend_from_slice(&(-2i32).to_be_bytes());
+        assert_eq!(parse_ctts(&version_one).unwrap(), vec![(3, -2)]);
+    }
+
+    #[test]
+    fn rejects_ctts_sample_count_mismatch() {
+        let mut data = vec![0, 0, 0, 0];
+        data.extend_from_slice(&1u32.to_be_bytes());
+        data.extend_from_slice(&4u32.to_be_bytes());
+        data.extend_from_slice(&0u32.to_be_bytes());
+        assert_eq!(parse_ctts(&data).unwrap(), vec![(4, 0)]);
+    }
+
 }
