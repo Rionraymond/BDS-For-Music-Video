@@ -287,3 +287,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added regression tests for unsigned/signed offsets and malformed count handling.
 - Updated the native Video workspace status text: presentation timestamps now include `ctts`; edit-list timeline mapping is still pending.
 - CI validation for commits `399c5533`, `fd320cab` and `14f9dcbf` is pending. Do not treat the new timestamp support as validated until the latest Rust/web and Windows portable workflows pass.
+
+
+## 2027-01-02 — Video + Audio assembly planning and UI design
+
+- Added `docs/VIDEO_AUDIO_ASSEMBLY.md` defining the integrated music-video workflow, native BDS soundtrack intent, lower-bitrate lossy compatibility audio, FFmpeg packaging requirements, safe output finalization, and release gates.
+- Added `desktop/native/src/video_audio_assembly.rs` with a deterministic timeline planner for match-video, match-audio, and explicit-duration modes; signed audio offset; audio head/tail trimming; visual-tail handling; and six unit tests.
+- Registered the planner in the native application module tree so Rust workspace tests can compile it.
+- Added `docs/BDS_STUDIO_VIDEO_UI.md` describing the Video + Audio workspace: source cards, preview/timeline, duration and offset controls, export settings, progress/cancellation, failure states, and visual/accessibility direction.
+- Current scope is a timeline-planning foundation and UI specification only. Actual media probing, FFmpeg mux/remux execution, BDS-native MP4 track mapping, compatibility-audio generation, verification, and full UI controls are not implemented yet.
+- CI runs triggered on the latest main commit `527e32d8e8218fbdea2a686955e9cbdb9a6eda04`; Windows Portable, BDS Video CI, and Reference Workbench CI are pending. Do not mark this milestone complete until their results and media integration tests pass.
