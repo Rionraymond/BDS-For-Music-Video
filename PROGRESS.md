@@ -417,3 +417,4 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added a regression test that creates a small BDS fixture, decodes it to WAV, checks sample rate/channel/precision/frame count, and confirms the original BDS file remains present.
 - Added BDS to the soundtrack file picker and updated the UI to explain that the original BDS master remains separate from the MP4.
 - The BDS compatibility decode, custom timeline controls, duration verification and Windows packaging changes are awaiting GitHub Actions validation. No new portable release is qualified yet.
+- The BDS-to-compatibility intermediate is float32 WAV, preserving reconstructed decoder samples without an extra integer quantization/clipping stage before AAC. Cancellation is checked between decoder blocks, and the temporary WAV is guarded for cleanup. A full MP4+BDS integration fixture now verifies AAC output, duration, sidecar byte identity and temporary-file removal.
