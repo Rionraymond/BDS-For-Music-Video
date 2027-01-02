@@ -26,7 +26,7 @@ pub fn extract_first_frame_rgba(path: &Path) -> Result<(usize, usize, Vec<u8>), 
         .args([
             "-map", "0:v:0",
             "-frames:v", "1",
-            "-vf", "scale=960:540:force_original_aspect_ratio=decrease",
+            "-vf", "scale=w='min(iw,960)':h='min(ih,540)':force_original_aspect_ratio=decrease",
             "-f", "image2pipe",
             "-vcodec", "png",
             "pipe:1",
