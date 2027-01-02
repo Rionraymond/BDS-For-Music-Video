@@ -297,3 +297,15 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added `docs/BDS_STUDIO_VIDEO_UI.md` describing the Video + Audio workspace: source cards, preview/timeline, duration and offset controls, export settings, progress/cancellation, failure states, and visual/accessibility direction.
 - Current scope is a timeline-planning foundation and UI specification only. Actual media probing, FFmpeg mux/remux execution, BDS-native MP4 track mapping, compatibility-audio generation, verification, and full UI controls are not implemented yet.
 - CI runs triggered on the latest main commit `527e32d8e8218fbdea2a686955e9cbdb9a6eda04`; Windows Portable, BDS Video CI, and Reference Workbench CI are pending. Do not mark this milestone complete until their results and media integration tests pass.
+
+
+## 2027-01-02 — Media assembly integration follow-up
+
+- Connected the MP4 assembly action to a background worker; progress messages are polled by the UI so long exports no longer run on the immediate UI callback.
+- Added FFprobe duration probing and applied the timeline planner's audio offset and duration policy to the export command.
+- Fixed held-last-frame exports to re-encode the video stream when frame padding is required; ordinary compatible video inputs retain stream-copy behavior.
+- Added post-export FFprobe validation requiring both a video stream and AAC audio before publishing the temporary output.
+- Updated the Windows portable workflow to copy FFmpeg and FFprobe into the package's `bin` directory. Runtime lookup already checks this bundled location.
+- Added a timeline validation test for offsets that leave no audible audio overlap.
+- Current limitations: export cancellation is not implemented; progress currently reports stages rather than percentage; BDS decoding and a standardized BDS-in-MP4 sample entry remain unimplemented. No native BDS track is claimed.
+- CI has been triggered by the commits above; results must be checked before treating this batch as passing.
