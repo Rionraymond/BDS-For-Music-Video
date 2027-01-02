@@ -23,9 +23,9 @@ Two side-by-side cards:
 - Unsupported inputs show a specific explanation and supported alternatives.
 
 ### Preview and timeline
-- Large 16:9 preview canvas with a neutral empty state before media is selected.
+- Large 16:9 preview canvas. The current native workspace can asynchronously decode and display the first frame of an inspected MP4, scaled to a maximum of 960×540; this is a static frame, not real-time playback.
 - Timeline ruler with video/image lane and soundtrack lane.
-- Waveform is optional and must be generated from a bounded preview decode, never by loading the full track.
+- Waveform is not implemented yet; when added it must be generated from a bounded preview decode, never by loading the full track.
 - Draggable audio offset plus a numeric millisecond field.
 - Timeline duration policy selector (implemented in the current native workspace): match visual, match soundtrack, or a custom duration from 1 second to 24 hours.
 - Visual tail behavior (implemented): trim the moving visual to the output duration or hold its final frame when the output extends beyond it. Still images are looped for the selected export duration.
