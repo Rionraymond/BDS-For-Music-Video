@@ -464,3 +464,14 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Artifact: `BDS-Studio-Portable`, artifact ID `18471911357`, 187,680,563 bytes. Downloaded and inspected the nested portable ZIP; it contains `BDS-Studio.exe`, `bin/ffmpeg.exe`, `bin/ffprobe.exe`, and `README.txt`. ZIP integrity check passed and the executable is a Windows x86-64 PE GUI binary.
 - Portable package SHA-256 (inner ZIP): `ebfd7f10d2cc1190184b9a315b43216151f14c601c50321951e4f58cb37e360b`.
 - This confirms a reproducible CI build and valid package structure, not a manual launch test on a clean Windows PC. The app remains experimental; real-time video playback/seeking, draggable timeline/waveform, native BDS-in-MP4, and real-music BDS16 qualification remain unfinished.
+
+
+## 2027-01-02 — Native BDS Studio UI visual-polish pass
+
+- Refined the shared dark graphite theme with clearer foreground contrast, stronger selected/hover states, restrained red accent treatment, and more consistent control spacing.
+- Reworked the application header to show the active workspace and portable/experimental build state.
+- Reworked the left navigation into a branded workspace rail with clearer Library, Workspaces and Settings grouping.
+- Added a persistent bottom status strip for Ready, active playback and export-running states.
+- Refined the Overview hero copy and hierarchy. Existing media workflows and engine behavior were intentionally left unchanged.
+- This is a UI foundation/polish pass, not the final visual release. Per-page layout refinement, timeline interaction, waveform, real-time video preview and clean-Windows visual QA remain open.
+- Source commit: `9ff4bff0b4a7303b14b136e912ad5052ec183643`. Windows Portable and Rust/web CI must pass before this UI build is considered validated.
