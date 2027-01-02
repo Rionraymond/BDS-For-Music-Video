@@ -108,6 +108,8 @@ struct BdsStudioApp {
     video_inspection: Option<String>,
     video_demux_summary: Option<String>,
     video_error: Option<String>,
+    video_assembly_status: Option<String>,
+    media_assembly_receiver: Option<Receiver<(String, Option<Result<media_assembly::AssemblyReport, String>>)>>,
 }
 
 impl Default for BdsStudioApp {
@@ -157,6 +159,8 @@ impl Default for BdsStudioApp {
             video_inspection: None,
             video_demux_summary: None,
             video_error: None,
+            video_assembly_status: None,
+            media_assembly_receiver: None,
         }
     }
 }
@@ -909,6 +913,27 @@ impl eframe::App for BdsStudioApp {
                     if let Some(error) = &self.video_error {
                         ui.colored_label(egui::Color32::RED, error);
                     }
+                    let assembly_updates = self.media_assembly_receiver.as_ref()
+                        .map(|receiver| receiver.try_iter().collect::<Vec<_>>())
+                        .unwrap_or_default();
+                    for (stage, result) in assembly_updates {
+                        self.video_assembly_status = Some(stage);
+                        if let Some(result) = result {
+                            match result {
+                                Ok(report) => self.video_demux_summary = Some(format!(
+                                    "Export complete · {} · {:.2} minutes · {}",
+                                    report.output_path.display(),
+                                    report.duration_ms as f64 / 60_000.0,
+                                    report.compatibility_audio
+                                )),
+                                Err(error) => self.video_error = Some(error),
+                            }
+                            self.media_assembly_receiver = None;
+                        }
+                    }
+                    if let Some(status) = &self.video_assembly_status {
+                        ui.colored_label(egui::Color32::LIGHT_BLUE, status);
+                    }
                     ui.separator();
                     ui.heading("Create music video");
                     ui.label("Combine a visual source with a soundtrack and export a standard MP4 with AAC compatibility audio.");
@@ -935,17 +960,15 @@ impl eframe::App for BdsStudioApp {
                                         compatibility_audio_bitrate: "96k".into(),
                                     };
                                     self.video_error = None;
-                                    match media_assembly::assemble_mp4(&options, |stage| {
-                                        self.video_demux_summary = Some(stage.to_owned());
-                                    }) {
-                                        Ok(report) => self.video_demux_summary = Some(format!(
-                                            "Export complete · {} · {:.2} minutes · {}",
-                                            report.output_path.display(),
-                                            report.duration_ms as f64 / 60_000.0,
-                                            report.compatibility_audio
-                                        )),
-                                        Err(error) => self.video_error = Some(error),
-                                    }
+                                    self.video_assembly_status = Some("Preparing export…".to_owned());
+                                    let (sender, receiver) = mpsc::channel();
+                                    self.media_assembly_receiver = Some(receiver);
+                                    thread::spawn(move || {
+                                        let result = media_assembly::assemble_mp4(&options, |stage| {
+                                            let _ = sender.send((stage.to_owned(), None));
+                                        });
+                                        let _ = sender.send(("Export finished".to_owned(), Some(result)));
+                                    });
                                 }
                             }
                         }
