@@ -350,3 +350,11 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Hardened temporary MP4 naming with a process ID plus an atomic per-process sequence. This avoids collisions not only between separate app processes but also between concurrent export jobs in one app process.
 - Added a unit assertion that sequential temporary-output requests are unique.
 - Validation is pending on GitHub Actions for this commit. These tests exercise generated fixtures; real user media and a clean Windows runtime session remain required before release qualification.
+
+
+## 2027-01-02 — Safe MP4 publication and temporary-file cleanup
+
+- Fixed a verification error path that could leave a failed temporary MP4 behind when the file could not be opened for structural inspection.
+- Replaced final-path rename with same-directory hard-link publication. This creates the destination atomically and refuses to overwrite a file that appears during export, including on platforms where rename would otherwise replace it.
+- Added tests for successful atomic publication and protection of an existing destination.
+- GitHub Actions validation is pending; the portable package and tests are not considered requalified until the new runs complete.
