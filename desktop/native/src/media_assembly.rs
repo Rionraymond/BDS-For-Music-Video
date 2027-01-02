@@ -208,11 +208,17 @@ where F: FnMut(&str) {
             }
         }
     }
-    let status = child.wait().map_err(|e| {
-        let _ = std::fs::remove_file(&temporary);
-        let _ = std::fs::remove_file(&diagnostic_log);
-        format!("Could not collect FFmpeg export result: {e}")
-    })?;
+    let status = match child.wait() {
+        Ok(status) => status,
+        Err(error) => {
+            drop(progress_rx);
+            let _ = progress_reader.join();
+            let _ = std::fs::remove_file(&temporary);
+            let _ = std::fs::remove_file(&diagnostic_log);
+            return Err(format!("Could not collect FFmpeg export result: {error}"));
+        }
+    };
+    drop(progress_rx);
     let _ = progress_reader.join();
     let stderr = std::fs::read_to_string(&diagnostic_log).unwrap_or_default();
     let _ = std::fs::remove_file(&diagnostic_log);
@@ -244,6 +250,20 @@ where F: FnMut(&str) {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("Export verification failed: expected a video stream and AAC audio stream, got: {}", streams.trim()));
     }
+    let actual_duration_ms = match probe_duration_ms(&temporary) {
+        Ok(duration) => duration,
+        Err(error) => {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(format!("Could not verify exported MP4 duration: {error}"));
+        }
+    };
+    if !duration_matches(plan.output_duration_ms, actual_duration_ms, 1_500) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!(
+            "Export duration verification failed: expected about {} ms, FFprobe reported {} ms",
+            plan.output_duration_ms, actual_duration_ms
+        ));
+    }
     publish_output(&temporary, &options.output_path)?;
     progress("Export complete: 100%");
     Ok(AssemblyReport {
@@ -252,6 +272,10 @@ where F: FnMut(&str) {
         compatibility_audio: format!("AAC {}", options.compatibility_audio_bitrate),
         bds_sidecar: None,
     })
+}
+
+fn duration_matches(expected_ms: u64, actual_ms: u64, tolerance_ms: u64) -> bool {
+    expected_ms.abs_diff(actual_ms) <= tolerance_ms
 }
 
 fn parse_ffmpeg_time_ms(value: &str) -> Option<u64> {
@@ -311,6 +335,14 @@ mod tests {
         let second = temporary_output(path);
         assert_ne!(first, second);
         assert!(first.file_name().unwrap().to_string_lossy().starts_with(&format!(".final.mp4.{}.", std::process::id())));
+    }
+
+    #[test]
+    fn exported_duration_verification_allows_packet_rounding_but_rejects_large_mismatch() {
+        assert!(duration_matches(60_000, 60_021, 1_500));
+        assert!(duration_matches(60_000, 58_500, 1_500));
+        assert!(!duration_matches(60_000, 58_499, 1_500));
+        assert!(!duration_matches(60_000, 62_000, 1_500));
     }
 
     #[test]
