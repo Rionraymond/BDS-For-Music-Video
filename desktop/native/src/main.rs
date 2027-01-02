@@ -1017,8 +1017,9 @@ impl eframe::App for BdsStudioApp {
                             self.video_preview_status = Some("Decoding first preview frame…".to_owned());
                             let (preview_sender, preview_receiver) = mpsc::channel();
                             self.video_preview_receiver = Some(preview_receiver);
+                            let preview_path = path.clone();
                             thread::spawn(move || {
-                                let result = media_assembly::extract_first_frame_rgba(&path);
+                                let result = media_assembly::extract_first_frame_rgba(&preview_path);
                                 let _ = preview_sender.send(result);
                             });
                             let result = (|| -> Result<String, String> {
