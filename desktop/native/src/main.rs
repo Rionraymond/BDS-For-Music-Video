@@ -929,9 +929,20 @@ impl eframe::App for BdsStudioApp {
                     self.output_settings(ui);
                 }
                 ModulePage::Video => {
-                    ui.heading("BDS Video");
-                    ui.label("MP4 container inspection · native playback pipeline under development");
-                    ui.separator();
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("VIDEO WORKSPACE").small().strong().color(egui::Color32::from_rgb(210, 105, 108)));
+                    ui.heading(egui::RichText::new("BDS Video").size(26.0).strong());
+                    ui.label("Inspect MP4 files and assemble a music video from a visual source and soundtrack.");
+                    ui.add_space(10.0);
+                    ui.group(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.strong("Media inspection");
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.weak("MP4 · M4V · MOV");
+                            });
+                        });
+                        ui.label("Read container metadata and build a sample index for the first video track.");
+                    });
                     if ui.button("Open MP4 file for inspection…").clicked() {
                         if let Some(path) = rfd::FileDialog::new().add_filter("MP4 video", &["mp4", "m4v", "mov"]).pick_file() {
                             self.video_file = Some(path.clone());
@@ -1039,9 +1050,16 @@ impl eframe::App for BdsStudioApp {
                         }
                         self.video_assembly_status = Some("Cancelling export…".to_owned());
                     }
+                    ui.add_space(12.0);
+                    ui.group(|ui| {
+                        ui.heading("Preview");
+                        ui.label("Video preview is not connected yet. The current workspace can inspect MP4 metadata and export a music video.");
+                        ui.weak("Playback and live timeline preview remain under development.");
+                    });
+                    ui.add_space(12.0);
                     ui.separator();
-                    ui.heading("Create music video");
-                    ui.label("Combine a visual source with a soundtrack and export a standard MP4 with AAC compatibility audio.");
+                    ui.heading(egui::RichText::new("Create music video").size(20.0).strong());
+                    ui.label("Choose a visual source and soundtrack, adjust timing, then export a standard MP4 with AAC compatibility audio.");
                     ui.horizontal(|ui| {
                         ui.label("Audio offset (ms)");
                         ui.add(egui::DragValue::new(&mut self.video_audio_offset_ms).speed(10).range(-600_000..=600_000));
