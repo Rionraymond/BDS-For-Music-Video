@@ -110,15 +110,28 @@ where F: FnMut(&str) {
         command.arg("-loop").arg("1");
     }
     command.arg("-i").arg(&options.visual_path);
-    if options.audio_offset_ms != 0 {
-        command.arg("-itsoffset").arg(format!("{:.3}", options.audio_offset_ms as f64 / 1000.0));
-    }
     command.arg("-i").arg(&options.audio_path)
         .arg("-map").arg("0:v:0").arg("-map").arg("1:a:0");
     if options.visual_tail_policy == VisualTailPolicy::HoldLastFrame && plan.output_duration_ms > visual_duration {
         command.arg("-vf").arg(format!("tpad=stop_mode=clone:stop_duration={:.3}", (plan.output_duration_ms - visual_duration) as f64 / 1000.0));
     }
-    command.arg("-af").arg("apad")
+    // Normalize the selected source segment to timeline zero, then express
+    // positive offsets as silence rather than negative packet timestamps. This
+    // keeps the video clock anchored at zero and makes both offset directions
+    // deterministic across MP4 muxers.
+    let mut audio_filters = vec![
+        format!(
+            "atrim=start={:.3}:end={:.3}",
+            plan.audio_source_trim_ms as f64 / 1000.0,
+            plan.audio_source_end_ms as f64 / 1000.0
+        ),
+        "asetpts=PTS-STARTPTS".to_owned(),
+    ];
+    if plan.audio_lead_in_silence_ms > 0 {
+        audio_filters.push(format!("adelay={}:all=1", plan.audio_lead_in_silence_ms));
+    }
+    audio_filters.push("apad".to_owned());
+    command.arg("-af").arg(audio_filters.join(","))
         .arg("-t").arg(format!("{:.3}", plan.output_duration_ms as f64 / 1000.0))
         .arg("-c:v").arg(if matches!(visual_ext.as_str(), "png" | "jpg" | "jpeg" | "webp")
             || (options.visual_tail_policy == VisualTailPolicy::HoldLastFrame && plan.output_duration_ms > visual_duration)
