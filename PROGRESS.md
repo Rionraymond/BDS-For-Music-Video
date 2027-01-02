@@ -341,3 +341,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - The Windows Portable workflow completed the native shell tests/build, bundled FFmpeg and FFprobe, assembled the portable package, and uploaded artifact `BDS-Studio-Portable` (artifact ID `18462164620`, 187,634,805 bytes; SHA-256 `398b2bc31b733e38856eed4aa0572ac76b7d005bac9ba6c32c35f2700d2b22d3`). This is still an experimental CI artifact; a clean-machine Windows launch and real media playback/export session have not been performed here.
 - Added process-specific names to media-export temporary MP4 files. Concurrent export jobs no longer share the same predictable temporary filename for a given destination, reducing accidental temp-file collisions. Updated the unit test accordingly.
 - Next validation is the CI run triggered by this hardening change. Remaining major milestones include real MP4/MOV-source integration coverage, clean Windows runtime qualification, exact export progress, native video decode/render/seek, and a formally specified BDS-in-MP4 mapping. Native BDS soundtrack muxing is not claimed complete.
+
+
+## 2027-01-02 — MP4-source media assembly regression and unique temporary outputs
+
+- Added an end-to-end integration test that generates a short H.264 MP4 visual source and WAV soundtrack, runs the MP4 assembly pipeline, then checks the resulting video and AAC streams with FFprobe.
+- Kept the still-image + WAV integration test as a separate path so both still and moving visual inputs receive direct coverage.
+- Hardened temporary MP4 naming with a process ID plus an atomic per-process sequence. This avoids collisions not only between separate app processes but also between concurrent export jobs in one app process.
+- Added a unit assertion that sequential temporary-output requests are unique.
+- Validation is pending on GitHub Actions for this commit. These tests exercise generated fixtures; real user media and a clean Windows runtime session remain required before release qualification.
