@@ -383,6 +383,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn decodes_bds_to_bounded_temporary_pcm_wav_and_preserves_source() {
+        use bds_core::encoder::BdsEncoder;
+        use bds_core::Profile;
+
+        let root = std::env::temp_dir().join(format!("bds-compat-decode-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let source = root.join("master.bds");
+        let output = root.join("music-video.mp4");
+        let frames = 512usize;
+        let mut encoder = BdsEncoder::new(Profile::Bds4, 44_100, 16, frames as u64, serde_json::json!({})).unwrap();
+        let left = (0..frames).map(|i| (i as f64 * 0.031).sin() * 0.2).collect::<Vec<_>>();
+        let right = (0..frames).map(|i| (i as f64 * 0.027).sin() * 0.2).collect::<Vec<_>>();
+        encoder.process(&left, &right).unwrap();
+        std::fs::write(&source, encoder.finalize().unwrap()).unwrap();
+
+        let (temporary, decoded_frames) = decode_bds_to_compatibility_wav(&source, &output).unwrap();
+        assert_eq!(decoded_frames, frames as u64);
+        assert!(source.is_file(), "original BDS master must remain untouched");
+        let reader = hound::WavReader::open(&temporary.path).unwrap();
+        assert_eq!(reader.spec().sample_rate, 44_100);
+        assert_eq!(reader.spec().channels, 2);
+        assert_eq!(reader.spec().bits_per_sample, 16);
+        assert_eq!(reader.duration(), (frames * 2) as u32);
+        drop(reader);
+        drop(temporary);
+        assert!(!root.join(".music-video.mp4").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn accepts_reasonable_aac_bitrates() {
         assert!(validate_bitrate("96k").is_ok());
         assert!(validate_bitrate("32k").is_ok());
