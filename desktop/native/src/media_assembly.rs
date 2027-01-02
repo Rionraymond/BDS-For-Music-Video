@@ -338,7 +338,10 @@ where F: FnMut(&str) {
             plan.output_duration_ms, actual_duration_ms
         ));
     }
-    publish_output(&temporary, &options.output_path)?;
+    if let Err(error) = publish_output(&temporary, &options.output_path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
     progress("Export complete: 100%");
     Ok(AssemblyReport {
         output_path: options.output_path.clone(),
