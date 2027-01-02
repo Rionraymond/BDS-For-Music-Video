@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::video_audio_assembly::{plan_timeline, DurationPolicy, TimelineRequest, VisualTailPolicy};
@@ -205,9 +205,12 @@ where F: FnMut(&str) {
     })
 }
 
+static TEMPORARY_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
 fn temporary_output(output: &Path) -> PathBuf {
     let name = output.file_name().unwrap_or_default().to_string_lossy();
-    output.with_file_name(format!(".{name}.{}.bds-studio-tmp.mp4", std::process::id()))
+    let sequence = TEMPORARY_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    output.with_file_name(format!(".{name}.{}.{}.bds-studio-tmp.mp4", std::process::id(), sequence))
 }
 
 #[cfg(test)]
@@ -232,7 +235,10 @@ mod tests {
     #[test]
     fn temporary_file_is_next_to_destination() {
         let path = Path::new("exports/final.mp4");
-        assert_eq!(temporary_output(path), PathBuf::from(format!("exports/.final.mp4.{}.bds-studio-tmp.mp4", std::process::id())));
+        let first = temporary_output(path);
+        let second = temporary_output(path);
+        assert_ne!(first, second);
+        assert!(first.file_name().unwrap().to_string_lossy().starts_with(&format!(".final.mp4.{}.", std::process::id())));
     }
 
     #[test]
@@ -241,6 +247,58 @@ mod tests {
             assert!(matches!(extension, "png" | "jpg" | "jpeg" | "webp"));
         }
         assert!(!matches!("mp4", "png" | "jpg" | "jpeg" | "webp"));
+    }
+
+    #[test]
+    fn exports_mp4_visual_and_wav_to_verified_mp4_when_ffmpeg_is_available() {
+        let root = std::env::temp_dir().join(format!("bds-video-assembly-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let visual = root.join("source.mp4");
+        let audio = root.join("soundtrack.wav");
+        let output = root.join("assembled.mp4");
+
+        let video_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "color=c=red:s=160x120:r=24", "-t", "1", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&visual).status();
+        let Ok(video_status) = video_status else {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        assert!(video_status.success(), "FFmpeg could not create MP4 visual fixture");
+
+        let audio_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "sine=frequency=660:sample_rate=48000", "-t", "1", "-c:a", "pcm_s16le"])
+            .arg(&audio).status().unwrap();
+        assert!(audio_status.success(), "FFmpeg could not create WAV fixture");
+
+        let options = AssemblyOptions {
+            visual_path: visual,
+            audio_path: audio,
+            output_path: output.clone(),
+            audio_offset_ms: 0,
+            duration_policy: DurationPolicy::MatchVideo,
+            visual_tail_policy: VisualTailPolicy::TrimVideo,
+            compatibility_audio_bitrate: "96k".into(),
+        };
+        let report = assemble_mp4(&options, |_| {}).unwrap();
+        assert!(output.is_file());
+        assert!(report.duration_ms >= 900 && report.duration_ms <= 1_100);
+
+        let probe = Command::new(ffprobe_path())
+            .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name",
+                "-of", "csv=p=0"])
+            .arg(&output).output().unwrap();
+        assert!(probe.status.success());
+        let streams = String::from_utf8_lossy(&probe.stdout).to_ascii_lowercase();
+        assert!(streams.lines().any(|line| line.split(',').any(|field| field.trim() == "video")));
+        assert!(streams.lines().any(|line| {
+            let fields = line.split(',').map(str::trim).collect::<Vec<_>>();
+            fields.contains(&"audio") && fields.contains(&"aac")
+        }));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
