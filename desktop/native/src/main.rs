@@ -12,6 +12,7 @@ mod wav_conversion;
 mod video_inspection;
 mod mp4_demux;
 mod video_audio_assembly;
+mod media_assembly;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModulePage { Home, Converter, Player, Video, Settings }
@@ -908,6 +909,48 @@ impl eframe::App for BdsStudioApp {
                     if let Some(error) = &self.video_error {
                         ui.colored_label(egui::Color32::RED, error);
                     }
+                    ui.separator();
+                    ui.heading("Create music video");
+                    ui.label("Combine a visual source with a soundtrack and export a standard MP4 with AAC compatibility audio.");
+                    if ui.button("Assemble music video…").clicked() {
+                        let visual = rfd::FileDialog::new()
+                            .add_filter("Visual source", &["mp4", "m4v", "mov", "png", "jpg", "jpeg", "webp"])
+                            .pick_file();
+                        if let Some(visual_path) = visual {
+                            let audio = rfd::FileDialog::new()
+                                .add_filter("Soundtrack", &["wav", "wave", "flac", "mp3", "m4a", "aac", "ogg"])
+                                .pick_file();
+                            if let Some(audio_path) = audio {
+                                let suggested = visual_path.file_stem().and_then(|v| v.to_str())
+                                    .map(|v| format!("{v}-music-video.mp4"))
+                                    .unwrap_or_else(|| "music-video.mp4".into());
+                                if let Some(output_path) = rfd::FileDialog::new()
+                                    .add_filter("MP4 video", &["mp4"])
+                                    .set_file_name(&suggested).save_file() {
+                                    let options = media_assembly::AssemblyOptions {
+                                        visual_path, audio_path, output_path,
+                                        audio_offset_ms: 0,
+                                        duration_policy: video_audio_assembly::DurationPolicy::MatchAudio,
+                                        visual_tail_policy: video_audio_assembly::VisualTailPolicy::HoldLastFrame,
+                                        compatibility_audio_bitrate: "96k".into(),
+                                    };
+                                    self.video_error = None;
+                                    match media_assembly::assemble_mp4(&options, |stage| {
+                                        self.video_demux_summary = Some(stage.to_owned());
+                                    }) {
+                                        Ok(report) => self.video_demux_summary = Some(format!(
+                                            "Export complete · {} · {:.2} minutes · {}",
+                                            report.output_path.display(),
+                                            report.duration_ms as f64 / 60_000.0,
+                                            report.compatibility_audio
+                                        )),
+                                        Err(error) => self.video_error = Some(error),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ui.weak("This first export path supports WAV/FLAC/MP3/M4A/AAC/OGG soundtracks. BDS-native decoding and a standards-defined BDS-in-MP4 track are not connected yet; retain the original .bds as the high-quality soundtrack master.");
                     ui.add_space(8.0);
                     ui.weak("This stage reads MP4 ftyp/moov metadata with a 32 MiB moov safety limit. It does not demux media samples, decode video/audio, or play the file yet.");
                     ui.weak("Next: sample-table demux, decoder backend selection, bounded frame queue, then audio-master presentation scheduling.");
