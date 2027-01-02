@@ -547,4 +547,67 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+
+    #[test]
+    fn exports_positive_and_negative_offsets_on_a_zero_based_audio_timeline_when_ffmpeg_is_available() {
+        let sequence = TEMPORARY_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "bds-audio-offset-test-{}-{sequence}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let visual = root.join("visual.mp4");
+        let audio = root.join("soundtrack.wav");
+
+        let video_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "color=c=yellow:s=160x120:r=24", "-t", "2", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&visual).status();
+        let Ok(video_status) = video_status else {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        assert!(video_status.success(), "FFmpeg could not create offset video fixture");
+
+        let audio_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "sine=frequency=660:sample_rate=48000", "-t", "1", "-c:a", "pcm_s16le"])
+            .arg(&audio).status().unwrap();
+        assert!(audio_status.success(), "FFmpeg could not create offset WAV fixture");
+
+        for offset_ms in [250_i64, -250_i64] {
+            let output = root.join(format!("offset-{offset_ms}.mp4"));
+            let options = AssemblyOptions {
+                visual_path: visual.clone(),
+                audio_path: audio.clone(),
+                output_path: output.clone(),
+                audio_offset_ms: offset_ms,
+                duration_policy: DurationPolicy::MatchVideo,
+                visual_tail_policy: VisualTailPolicy::TrimVideo,
+                compatibility_audio_bitrate: "96k".into(),
+            };
+            let report = assemble_mp4(&options, |_| {})
+                .unwrap_or_else(|error| panic!("offset {offset_ms} ms export failed: {error}"));
+            assert_eq!(report.duration_ms, 2_000);
+
+            let probe = Command::new(ffprobe_path())
+                .args(["-v", "error", "-show_entries", "stream=codec_type,start_time",
+                    "-of", "json"])
+                .arg(&output).output().unwrap();
+            assert!(probe.status.success(), "FFprobe could not inspect offset {offset_ms} ms output");
+            let document: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+            let audio_stream = document["streams"].as_array().unwrap().iter()
+                .find(|stream| stream["codec_type"].as_str() == Some("audio"))
+                .expect("exported MP4 must contain an audio stream");
+            let start_time = audio_stream["start_time"].as_str()
+                .and_then(|value| value.parse::<f64>().ok())
+                .expect("audio stream must expose a numeric start time");
+            assert!(start_time.abs() <= 0.05,
+                "offset {offset_ms} ms should be represented in audio samples, not stream start time (got {start_time})");
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
 }
