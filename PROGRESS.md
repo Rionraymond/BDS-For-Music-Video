@@ -440,3 +440,10 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added a fixture test that generates a small MP4 and verifies preview dimensions and RGBA buffer geometry.
 - This is explicitly a static first-frame preview, not real-time video playback, scrubbing, seeking or a full timeline preview. Those remain separate milestones.
 - CI validation is pending for the preview implementation and its regression test.
+
+## 2027-01-02 — BDS compatibility cancellation checkpoint
+
+- Windows Portable run `53310256052` on commit `f10706bf7f9353ed7b55751e75ca12681034eb2b` completed successfully, including native tests, release build, FFmpeg/FFprobe bundling and portable ZIP packaging.
+- Artifact `BDS-Studio-Portable` ID `18470991358` (187,665,188 bytes) includes BDS-to-float32 compatibility decoding with cancellation checks between decoder blocks.
+- The subsequent full MP4 + BDS integration-test commit `daa151111a6904366beb703f126b2abeb5c7f78e` has also passed the Windows native test step; its executable/package build is still running. This test covers AAC export, original BDS byte identity, duration and cleanup of the temporary decode WAV.
+- Static first-frame preview is now implemented in main, but its Windows/Rust CI is still pending.
