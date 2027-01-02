@@ -172,7 +172,7 @@ where F: FnMut(&str) {
         return Err(format!("FFmpeg export failed: {}", stderr.lines().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
     }
     progress("Verifying generated MP4…");
-    let mut file = std::fs::File::open(&temporary).map_err(|e| format!("Cannot open temporary MP4: {e}"))?;
+    let mut file = std::fs::File::open(&temporary).map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Cannot open temporary MP4: {e}") })?;
     crate::video_inspection::inspect_mp4(&mut file).map_err(|e| {
         let _ = std::fs::remove_file(&temporary);
         format!("Generated MP4 failed structural verification: {e}")
@@ -195,14 +195,23 @@ where F: FnMut(&str) {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("Export verification failed: expected a video stream and AAC audio stream, got: {}", streams.trim()));
     }
-    std::fs::rename(&temporary, &options.output_path)
-        .map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Could not publish output file: {e}") })?;
+    publish_output(&temporary, &options.output_path)?;
     Ok(AssemblyReport {
         output_path: options.output_path.clone(),
         duration_ms: plan.output_duration_ms,
         compatibility_audio: format!("AAC {}", options.compatibility_audio_bitrate),
         bds_sidecar: None,
     })
+}
+
+fn publish_output(temporary: &Path, destination: &Path) -> Result<(), String> {
+    // A same-directory hard link publishes atomically and never replaces an
+    // existing destination, including one created while the export was running.
+    std::fs::hard_link(temporary, destination)
+        .map_err(|e| format!("Could not publish output without overwriting an existing file: {e}"))?;
+    std::fs::remove_file(temporary)
+        .map_err(|e| format!("Output was published, but the temporary link could not be removed: {e}"))?;
+    Ok(())
 }
 
 static TEMPORARY_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -239,6 +248,43 @@ mod tests {
         let second = temporary_output(path);
         assert_ne!(first, second);
         assert!(first.file_name().unwrap().to_string_lossy().starts_with(&format!(".final.mp4.{}.", std::process::id())));
+    }
+
+    #[test]
+    fn publish_output_never_overwrites_an_existing_destination() {
+        let root = std::env::temp_dir().join(format!(
+            "bds-publish-test-{}-{}",
+            std::process::id(),
+            TEMPORARY_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let temporary = root.join("temporary.mp4");
+        let destination = root.join("final.mp4");
+        std::fs::write(&temporary, b"new media").unwrap();
+        std::fs::write(&destination, b"keep existing").unwrap();
+
+        assert!(publish_output(&temporary, &destination).is_err());
+        assert_eq!(std::fs::read(&destination).unwrap(), b"keep existing");
+        assert_eq!(std::fs::read(&temporary).unwrap(), b"new media");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn publish_output_atomically_creates_destination() {
+        let root = std::env::temp_dir().join(format!(
+            "bds-publish-test-{}-{}",
+            std::process::id(),
+            TEMPORARY_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let temporary = root.join("temporary.mp4");
+        let destination = root.join("final.mp4");
+        std::fs::write(&temporary, b"verified media").unwrap();
+
+        publish_output(&temporary, &destination).unwrap();
+        assert_eq!(std::fs::read(&destination).unwrap(), b"verified media");
+        assert!(!temporary.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
