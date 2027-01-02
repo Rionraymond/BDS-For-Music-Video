@@ -418,3 +418,9 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added BDS to the soundtrack file picker and updated the UI to explain that the original BDS master remains separate from the MP4.
 - The BDS compatibility decode, custom timeline controls, duration verification and Windows packaging changes are awaiting GitHub Actions validation. No new portable release is qualified yet.
 - The BDS-to-compatibility intermediate is float32 WAV, preserving reconstructed decoder samples without an extra integer quantization/clipping stage before AAC. Cancellation is checked between decoder blocks, and the temporary WAV is guarded for cleanup. A full MP4+BDS integration fixture now verifies AAC output, duration, sidecar byte identity and temporary-file removal.
+
+## 2027-01-02 — Windows checkpoint for BDS compatibility input
+
+- Windows Portable run `53310141907` on commit `a3b59caa2213d2bf17cea1943d7d02a82e69a541` completed successfully, including `cargo test -p bds-video-native`, release build, FFmpeg/FFprobe bundling and ZIP packaging.
+- The resulting intermediate `BDS-Studio-Portable` artifact is ID `18471126581` (187,665,175 bytes). It includes BDS soundtrack decoding to float32 PCM for AAC compatibility export and the updated Player/Converter/timeline UI available at that commit.
+- This is not the newest code snapshot: later commits add cancellation during BDS decoding, full MP4+BDS integration coverage, publication-failure cleanup and workflow concurrency/path filters. Those later changes still require CI validation before a replacement artifact is treated as current.
