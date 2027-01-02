@@ -720,6 +720,18 @@ impl BdsStudioApp {
 
 impl eframe::App for BdsStudioApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = egui::Color32::from_rgb(20, 22, 27);
+        visuals.window_fill = egui::Color32::from_rgb(25, 28, 34);
+        visuals.extreme_bg_color = egui::Color32::from_rgb(13, 15, 19);
+        visuals.faint_bg_color = egui::Color32::from_rgb(31, 34, 41);
+        visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(29, 32, 39);
+        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(39, 43, 52);
+        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(54, 60, 72);
+        visuals.widgets.active.bg_fill = egui::Color32::from_rgb(190, 63, 68);
+        visuals.selection.bg_fill = egui::Color32::from_rgb(145, 48, 55);
+        visuals.hyperlink_color = egui::Color32::from_rgb(225, 126, 128);
+        ctx.set_visuals(visuals);
         self.initialize_font(ctx);
         self.refresh_playback_status();
         self.refresh_converter_status();
@@ -731,27 +743,36 @@ impl eframe::App for BdsStudioApp {
             self.audio_devices_initialized = true;
         }
         egui::TopBottomPanel::top("studio_header").show(ctx, |ui| {
+            ui.add_space(5.0);
             ui.horizontal(|ui| {
-                ui.heading("BDS Studio");
+                ui.heading(egui::RichText::new("BDS Studio").size(22.0).strong());
                 ui.separator();
-                ui.weak("Unified audio & video workspace · experimental");
+                ui.label("AUDIO  /  VIDEO WORKSPACE");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak("PORTABLE · DEVELOPMENT BUILD");
+                });
             });
+            ui.add_space(5.0);
         });
 
-        egui::SidePanel::left("module_navigation").resizable(false).default_width(190.0).show(ctx, |ui| {
+        egui::SidePanel::left("module_navigation").resizable(false).default_width(214.0).show(ctx, |ui| {
+            ui.add_space(14.0);
+            ui.label(egui::RichText::new("LIBRARY").small().strong().color(egui::Color32::from_rgb(155, 160, 172)));
             ui.add_space(8.0);
-            ui.heading("Workspace");
+            ui.selectable_value(&mut self.page, ModulePage::Home, "⌂   Overview");
+            ui.add_space(5.0);
+            ui.label(egui::RichText::new("WORKSPACES").small().strong().color(egui::Color32::from_rgb(155, 160, 172)));
+            ui.add_space(5.0);
+            ui.selectable_value(&mut self.page, ModulePage::Converter, "⇄   BDS Converter");
+            ui.selectable_value(&mut self.page, ModulePage::Player, "♫   BDS Player");
+            ui.selectable_value(&mut self.page, ModulePage::Video, "▣   BDS Video");
+            ui.add_space(8.0);
             ui.separator();
-            ui.selectable_value(&mut self.page, ModulePage::Home, "⌂  Overview");
-            ui.add_space(4.0);
-            ui.selectable_value(&mut self.page, ModulePage::Converter, "⇄  BDS Converter");
-            ui.selectable_value(&mut self.page, ModulePage::Player, "♫  BDS Player");
-            ui.selectable_value(&mut self.page, ModulePage::Video, "▣  BDS Video");
-            ui.separator();
-            ui.selectable_value(&mut self.page, ModulePage::Settings, "⚙  Settings");
+            ui.selectable_value(&mut self.page, ModulePage::Settings, "⚙   Settings");
             ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                ui.weak("One application · modular engines");
-                ui.weak("BDS Studio");
+                ui.separator();
+                ui.weak("Independent engines · one app");
+                ui.strong("BDS Studio");
             });
         });
 
@@ -759,16 +780,59 @@ impl eframe::App for BdsStudioApp {
             ui.add_space(10.0);
             match self.page {
                 ModulePage::Home => {
-                    ui.heading("Welcome to BDS Studio");
-                    ui.label("One desktop application for converting, listening to and watching BDS media.");
-                    ui.add_space(12.0);
-                    Self::module_card(ui, "BDS Converter", "Encode supported audio sources into BDS and manage conversion profiles.", "Module shell ready · native PCM conversion not connected");
                     ui.add_space(8.0);
-                    Self::module_card(ui, "BDS Player", "Play BDS and supported audio formats with metadata and album artwork.", "BDS shared-mode playback connected · limited format/rate support");
+                    ui.label(egui::RichText::new("YOUR MEDIA WORKSPACE").small().strong().color(egui::Color32::from_rgb(210, 105, 108)));
+                    ui.heading(egui::RichText::new("Everything for your BDS media.").size(28.0).strong());
+                    ui.label("Convert audio, manage your music library and assemble music videos in one place.");
+                    ui.add_space(18.0);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("WORKSPACES").strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak("Choose a workspace to get started");
+                        });
+                    });
                     ui.add_space(8.0);
-                    Self::module_card(ui, "BDS Video", "Open and play supported video containers, including the planned BDS Video format.", "Module shell ready · demux and video decode not connected");
-                    ui.add_space(12.0);
-                    ui.weak("The modules share one application shell while keeping their engines independently testable.");
+                    ui.columns(3, |columns| {
+                        columns[0].group(|ui| {
+                            ui.add_space(5.0);
+                            ui.heading("⇄  Converter");
+                            ui.label("Create BDS audio from supported WAV and FLAC sources.");
+                            ui.add_space(10.0);
+                            ui.weak("BDS4 · BDS8 · BDS16");
+                            ui.add_space(8.0);
+                            if ui.button("Open Converter  →").clicked() { self.page = ModulePage::Converter; }
+                        });
+                        columns[1].group(|ui| {
+                            ui.add_space(5.0);
+                            ui.heading("♫  Player");
+                            ui.label("Inspect and listen to BDS tracks with embedded artwork and lyrics.");
+                            ui.add_space(10.0);
+                            ui.weak("BDS playback · metadata");
+                            ui.add_space(8.0);
+                            if ui.button("Open Player  →").clicked() { self.page = ModulePage::Player; }
+                        });
+                        columns[2].group(|ui| {
+                            ui.add_space(5.0);
+                            ui.heading("▣  Video");
+                            ui.label("Inspect MP4 media and combine visuals with a soundtrack.");
+                            ui.add_space(10.0);
+                            ui.weak("MP4 · AAC compatibility export");
+                            ui.add_space(8.0);
+                            if ui.button("Open Video  →").clicked() { self.page = ModulePage::Video; }
+                        });
+                    });
+                    ui.add_space(18.0);
+                    ui.group(|ui| {
+                        ui.horizontal(|ui| {
+                            ui.heading("Build status");
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.colored_label(egui::Color32::from_rgb(224, 174, 90), "EXPERIMENTAL");
+                            });
+                        });
+                        ui.label("Windows portable package is generated by GitHub Actions. Playback, video preview and device-level output qualification are still in progress.");
+                        ui.add_space(4.0);
+                        ui.weak("One application · modular audio, playback and video engines");
+                    });
                 }
                 ModulePage::Converter => {
                     ui.heading("BDS Converter");
