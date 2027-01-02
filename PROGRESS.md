@@ -358,3 +358,13 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Replaced final-path rename with same-directory hard-link publication. This creates the destination atomically and refuses to overwrite a file that appears during export, including on platforms where rename would otherwise replace it.
 - Added tests for successful atomic publication and protection of an existing destination.
 - GitHub Actions validation is pending; the portable package and tests are not considered requalified until the new runs complete.
+
+
+## 2027-01-02 — FFmpeg percentage progress
+
+- Enabled FFmpeg's machine-readable progress stream for media assembly.
+- Added a dedicated stdout reader thread so progress reporting does not block FFmpeg or interfere with the separate diagnostic log.
+- Parsed FFmpeg output timestamps and report monotonic export percentages up to 99%; the UI receives a final 100% verification-stage message only after FFmpeg exits successfully.
+- Kept cancellation responsive by continuing to poll the child process and cancellation flag while draining progress messages.
+- Added timestamp parser tests for normal, multi-minute and malformed values.
+- GitHub Actions validation is pending for this change. Percentage progress is an FFmpeg encode-time estimate; MP4 structural and stream verification still runs afterward.
