@@ -836,97 +836,141 @@ impl eframe::App for BdsStudioApp {
                 }
                 ModulePage::Converter => {
                     ui.heading("BDS Converter");
-                    ui.label("Conversion workspace");
+                    ui.label("Create a BDS1 .bds file from a supported stereo audio source.");
                     ui.separator();
-                    ui.label("Planned pipeline: source selection → format inspection → BDS profile selection (BDS4 / BDS8 / BDS16 / Auto) → conversion → integrity verification.");
-                    ui.label("Convert stereo PCM WAV or FLAC into the existing BDS1 .bds container. FLAC integer samples and Vorbis tags are preserved through a bounded-memory decode stage; multichannel audio is not yet supported.");
-                    ui.horizontal(|ui| {
-                        ui.label("Profile:");
-                        egui::ComboBox::from_id_salt("converter_profile")
-                            .selected_text(match self.converter_profile {
-                                bds_core::Profile::Bds4 => "BDS4 · OSR32",
-                                bds_core::Profile::Bds8 => "BDS8 · OSR64",
-                                bds_core::Profile::Bds16 => "BDS16 · OSR128",
-                            })
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds4, "BDS4 · OSR32");
-                                ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds8, "BDS8 · OSR64");
-                                ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds16, "BDS16 · OSR128");
-                            });
-                        ui.label("Output:");
-                        egui::ComboBox::from_id_salt("converter_bit_depth")
-                            .selected_text(format!("{}-bit", self.converter_bit_depth))
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.converter_bit_depth, 16, "16-bit");
-                                ui.selectable_value(&mut self.converter_bit_depth, 24, "24-bit");
-                            });
+                    ui.group(|ui| {
+                        ui.strong("Encoding profile");
+                        ui.add_space(5.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("BDS profile");
+                            egui::ComboBox::from_id_salt("converter_profile")
+                                .selected_text(match self.converter_profile {
+                                    bds_core::Profile::Bds4 => "BDS4 · OSR32",
+                                    bds_core::Profile::Bds8 => "BDS8 · OSR64",
+                                    bds_core::Profile::Bds16 => "BDS16 · OSR128",
+                                })
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds4, "BDS4 · OSR32");
+                                    ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds8, "BDS8 · OSR64");
+                                    ui.selectable_value(&mut self.converter_profile, bds_core::Profile::Bds16, "BDS16 · OSR128");
+                                });
+                            ui.label("Output precision");
+                            egui::ComboBox::from_id_salt("converter_bit_depth")
+                                .selected_text(format!("{}-bit", self.converter_bit_depth))
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut self.converter_bit_depth, 16, "16-bit");
+                                    ui.selectable_value(&mut self.converter_bit_depth, 24, "24-bit");
+                                });
+                        });
+                        ui.weak("BDS4 · OSR32   /   BDS8 · OSR64   /   BDS16 · OSR128");
                     });
-                    let running = self.converter_receiver.is_some();
-                    if ui.add_enabled(!running, egui::Button::new("Convert audio to BDS…")).clicked() {
-                        self.start_wav_conversion();
-                    }
-                    if let Some(status) = &self.converter_status {
-                        ui.label(status);
-                    }
-                    if running {
-                        ui.spinner();
-                        if let Some(control) = &self.converter_control {
-                            let (done, total) = control.progress();
-                            if total > 0 {
-                                let fraction = (done as f32 / total as f32).clamp(0.0, 1.0);
-                                ui.add(egui::ProgressBar::new(fraction).text(format!("{done} / {total} frames")));
-                            } else {
-                                ui.label("Preparing source…");
+                    ui.add_space(8.0);
+                    ui.group(|ui| {
+                        ui.strong("Source and conversion");
+                        ui.label("Supported input: stereo PCM WAV or stereo FLAC. Multichannel sources are not yet supported.");
+                        let running = self.converter_receiver.is_some();
+                        if ui.add_enabled(!running, egui::Button::new("Choose source and convert…")).clicked() {
+                            self.start_wav_conversion();
+                        }
+                        if running {
+                            ui.horizontal(|ui| {
+                                ui.spinner();
+                                ui.label("Conversion in progress");
+                                if ui.button("Cancel").clicked() {
+                                    if let Some(control) = &self.converter_control { control.cancel(); }
+                                    self.converter_status = Some("Cancellation requested; cleaning temporary output…".to_owned());
+                                }
+                            });
+                            if let Some(control) = &self.converter_control {
+                                let (done, total) = control.progress();
+                                if total > 0 {
+                                    let fraction = (done as f32 / total as f32).clamp(0.0, 1.0);
+                                    ui.add(egui::ProgressBar::new(fraction).text(format!("{:.1}% · {done} / {total} frames", fraction * 100.0)));
+                                } else {
+                                    ui.label("Preparing source…");
+                                }
                             }
                         }
-                        if ui.button("Cancel conversion").clicked() {
-                            if let Some(control) = &self.converter_control { control.cancel(); }
-                            self.converter_status = Some("Cancellation requested; cleaning temporary output…".to_owned());
+                        if let Some(status) = &self.converter_status {
+                            ui.add_space(4.0);
+                            ui.label(status);
                         }
-                    }
+                    });
                     ui.add_space(8.0);
-                    ui.weak("Input support: stereo integer PCM WAV (16/24/32-bit), IEEE float32 WAV, and stereo FLAC (16/24/32-bit). No resampling, normalization or clipping is applied.");
+                    ui.weak("No resampling, normalization or clipping is applied. The output retains the existing BDS1 container and .bds extension.");
+                    ui.weak("Input support: stereo integer PCM WAV (16/24/32-bit), IEEE float32 WAV, and stereo FLAC (16/24/32-bit).");
                 }
                 ModulePage::Player => {
-                    ui.heading("BDS Player");
-                    ui.label(&self.selected_file);
+                    ui.horizontal(|ui| {
+                        ui.heading("BDS Player");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Open BDS file…").clicked() { self.choose_bds_file(); }
+                        });
+                    });
                     ui.separator();
-                    if ui.button("Open BDS file…").clicked() { self.choose_bds_file(); }
-                    ui.label(&self.selected_file);
-                    if let Some(info) = &self.bds_inspection { ui.colored_label(egui::Color32::LIGHT_GREEN, info); }
-                    if let Some(error) = &self.inspection_error { ui.colored_label(egui::Color32::RED, error); }
-                    if let Some((width, height, rgba)) = &self.album_art_rgba {
-                        if self.album_art_texture.is_none() {
-                            let color_image = egui::ColorImage::from_rgba_unmultiplied([*width, *height], rgba);
-                            self.album_art_texture = Some(ui.ctx().load_texture("bds-album-art", color_image, egui::TextureOptions::LINEAR));
+                    ui.group(|ui| {
+                        ui.horizontal_top(|ui| {
+                            if let Some((width, height, rgba)) = &self.album_art_rgba {
+                                if self.album_art_texture.is_none() {
+                                    let color_image = egui::ColorImage::from_rgba_unmultiplied([*width, *height], rgba);
+                                    self.album_art_texture = Some(ui.ctx().load_texture("bds-album-art", color_image, egui::TextureOptions::LINEAR));
+                                }
+                            }
+                            if let Some(texture) = &self.album_art_texture {
+                                ui.add(egui::Image::new(texture).max_size(egui::vec2(250.0, 250.0)));
+                            } else {
+                                let (rect, _) = ui.allocate_exact_size(egui::vec2(190.0, 190.0), egui::Sense::hover());
+                                ui.painter().rect_filled(rect, 8.0, egui::Color32::from_rgb(38, 41, 46));
+                                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "BDS\nAUDIO", egui::FontId::proportional(20.0), egui::Color32::from_gray(135));
+                            }
+                            ui.vertical(|ui| {
+                                ui.strong("NOW SELECTED");
+                                ui.add_space(4.0);
+                                ui.label(egui::RichText::new(&self.selected_file).size(18.0).strong());
+                                ui.add_space(8.0);
+                                if let Some(info) = &self.bds_inspection {
+                                    ui.colored_label(egui::Color32::LIGHT_GREEN, info);
+                                } else {
+                                    ui.weak("Open a .bds file to inspect its stream and embedded metadata.");
+                                }
+                                if let Some(error) = &self.inspection_error {
+                                    ui.colored_label(egui::Color32::RED, error);
+                                }
+                                if let Some(status) = &self.playback_status {
+                                    ui.add_space(6.0);
+                                    ui.label(status);
+                                }
+                            });
+                        });
+                        ui.add_space(8.0);
+                        if self.selected_path.is_some() {
+                            ui.separator();
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button("▶  Play").clicked() { self.start_playback(); }
+                                if let Some(player) = &self.playback {
+                                    let label = if player.is_paused() { "Resume" } else { "Ⅱ  Pause" };
+                                    if ui.button(label).clicked() { self.toggle_pause(); }
+                                }
+                                if ui.button("■  Stop").clicked() { self.stop_playback(); }
+                                if ui.button("Decode 1-second PCM preview").clicked() { self.decode_one_second_preview(); }
+                            });
                         }
+                    });
+                    if let Some(summary) = &self.decode_preview {
+                        ui.colored_label(egui::Color32::LIGHT_GREEN, summary);
                     }
-                    if let Some(texture) = &self.album_art_texture {
-                        ui.add(egui::Image::new(texture).max_size(egui::vec2(240.0, 240.0)));
-                    }
+                    ui.add_space(8.0);
                     if let Some(lyrics) = &self.embedded_lyrics {
                         ui.collapsing("Embedded lyrics", |ui| {
-                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                            egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                                 ui.label(egui::RichText::new(lyrics).text_style(egui::TextStyle::Body));
                             });
                         });
                     }
-                    if self.selected_path.is_some() {
-                        ui.horizontal(|ui| {
-                            if ui.button("Play").clicked() { self.start_playback(); }
-                            if let Some(player) = &self.playback {
-                                let label = if player.is_paused() { "Resume" } else { "Pause" };
-                                if ui.button(label).clicked() { self.toggle_pause(); }
-                            }
-                            if ui.button("Stop").clicked() { self.stop_playback(); }
-                            if ui.button("Decode 1-second PCM preview").clicked() { self.decode_one_second_preview(); }
-                        });
-                    }
-                    if let Some(status) = &self.playback_status { ui.label(status); }
-                    if let Some(summary) = &self.decode_preview { ui.colored_label(egui::Color32::LIGHT_GREEN, summary); }
-                    ui.label("BDS playback uses the default shared-mode CPAL output stream. It requires a supported F32/I16/U16 output format at the exact source sample rate; there is no resampling, device selector or bit-perfect path.");
-                    ui.add_space(12.0);
-                    self.output_settings(ui);
+                    ui.collapsing("Audio output and playback path", |ui| {
+                        ui.label("Current output uses the default shared-mode CPAL device. It requires a supported F32/I16/U16 format at the exact source sample rate; resampling, device selection and a verified bit-perfect path are not yet available.");
+                        self.output_settings(ui);
+                    });
                 }
                 ModulePage::Video => {
                     ui.add_space(6.0);
