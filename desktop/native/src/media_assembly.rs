@@ -207,7 +207,7 @@ where F: FnMut(&str) {
 
 fn temporary_output(output: &Path) -> PathBuf {
     let name = output.file_name().unwrap_or_default().to_string_lossy();
-    output.with_file_name(format!(".{name}.bds-studio-tmp.mp4"))
+    output.with_file_name(format!(".{name}.{}.bds-studio-tmp.mp4", std::process::id()))
 }
 
 #[cfg(test)]
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn temporary_file_is_next_to_destination() {
         let path = Path::new("exports/final.mp4");
-        assert_eq!(temporary_output(path), PathBuf::from("exports/.final.mp4.bds-studio-tmp.mp4"));
+        assert_eq!(temporary_output(path), PathBuf::from(format!("exports/.final.mp4.{}.bds-studio-tmp.mp4", std::process::id())));
     }
 
     #[test]
