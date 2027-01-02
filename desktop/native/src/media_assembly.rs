@@ -16,6 +16,36 @@ fn ffprobe_path() -> PathBuf {
         .filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from(executable))
 }
 
+/// Decode only the first video frame to a bounded PNG preview. This is a
+/// static inspection frame, not real-time playback or a seekable preview.
+pub fn extract_first_frame_rgba(path: &Path) -> Result<(usize, usize, Vec<u8>), String> {
+    if !path.is_file() { return Err("Preview source file does not exist".into()); }
+    let output = Command::new(ffmpeg_path())
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
+        .arg(path)
+        .args([
+            "-map", "0:v:0",
+            "-frames:v", "1",
+            "-vf", "scale=960:540:force_original_aspect_ratio=decrease",
+            "-f", "image2pipe",
+            "-vcodec", "png",
+            "pipe:1",
+        ])
+        .output()
+        .map_err(|e| format!("Could not start FFmpeg preview decoder: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("Could not decode a preview frame: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    let decoded = image::load_from_memory(&output.stdout)
+        .map_err(|e| format!("FFmpeg returned an invalid preview image: {e}"))?
+        .to_rgba8();
+    let (width, height) = decoded.dimensions();
+    if width == 0 || height == 0 || width > 960 || height > 540 {
+        return Err("Decoded preview dimensions are outside the 960×540 safety bound".into());
+    }
+    Ok((width as usize, height as usize, decoded.into_raw()))
+}
+
 fn probe_duration_ms(path: &Path) -> Result<u64, String> {
     let output = Command::new(ffprobe_path())
         .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"])
