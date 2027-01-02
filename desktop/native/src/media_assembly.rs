@@ -83,17 +83,17 @@ fn decode_bds_to_compatibility_wav(source: &Path, output: &Path) -> Result<(Temp
         ".{name}.{}.{}.bds-compat.wav", std::process::id(), sequence
     ));
     let temporary = TemporaryCompatibilityWav { path: wav_path.clone() };
+    // Float32 PCM preserves the decoder's reconstructed samples exactly enough
+    // for the lossy AAC compatibility encode, without an extra integer quantization
+    // or clipping stage before FFmpeg.
     let spec = hound::WavSpec {
         channels: 2,
         sample_rate,
-        bits_per_sample: bit_depth as u16,
-        sample_format: hound::SampleFormat::Int,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
     };
     let mut writer = hound::WavWriter::create(&wav_path, spec)
         .map_err(|e| format!("Cannot create temporary BDS compatibility WAV: {e}"))?;
-    let scale = (1_i64 << (bit_depth - 1)) as f64;
-    let min_sample = -(1_i64 << (bit_depth - 1));
-    let max_sample = (1_i64 << (bit_depth - 1)) - 1;
     let mut written_frames = 0u64;
     while let Some(block) = decoder.read_next_block(64 * 1024)
         .map_err(|e| format!("BDS soundtrack decoding failed (including payload integrity checks): {e}"))? {
@@ -102,15 +102,11 @@ fn decode_bds_to_compatibility_wav(source: &Path, output: &Path) -> Result<(Temp
         }
         for (left, right) in block.left.iter().zip(&block.right) {
             for sample in [*left, *right] {
-                if !sample.is_finite() || !(-1.0..=1.0).contains(&sample) {
-                    return Err("Decoded BDS sample is outside the supported PCM range; no clipping is applied".into());
+                let sample = sample as f32;
+                if !sample.is_finite() {
+                    return Err("Decoded BDS sample cannot be represented as finite float32 PCM".into());
                 }
-                let quantized = if sample <= -1.0 {
-                    min_sample
-                } else {
-                    ((sample * scale).round() as i64).clamp(min_sample, max_sample)
-                };
-                writer.write_sample(quantized as i32)
+                writer.write_sample(sample)
                     .map_err(|e| format!("Cannot write decoded BDS compatibility sample: {e}"))?;
             }
         }
@@ -405,7 +401,8 @@ mod tests {
         let reader = hound::WavReader::open(&temporary.path).unwrap();
         assert_eq!(reader.spec().sample_rate, 44_100);
         assert_eq!(reader.spec().channels, 2);
-        assert_eq!(reader.spec().bits_per_sample, 16);
+        assert_eq!(reader.spec().bits_per_sample, 32);
+        assert_eq!(reader.spec().sample_format, hound::SampleFormat::Float);
         assert_eq!(reader.duration(), frames as u32);
         drop(reader);
         drop(temporary);
