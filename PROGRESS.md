@@ -309,3 +309,5 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Added a timeline validation test for offsets that leave no audible audio overlap.
 - Current limitations: export cancellation is not implemented; progress currently reports stages rather than percentage; BDS decoding and a standardized BDS-in-MP4 sample entry remain unimplemented. No native BDS track is claimed.
 - CI has been triggered by the commits above; results must be checked before treating this batch as passing.
+
+- Added native UI controls for soundtrack offset, output-duration policy (match soundtrack / match visual), and AAC compatibility bitrate. The export job consumes these values when it starts.
