@@ -65,6 +65,9 @@ pub fn plan_timeline(request: TimelineRequest) -> Result<TimelinePlan, &'static 
     let available_audio = (audio_duration - source_trim).max(0);
     let timeline_audio_end = (offset.max(0) + available_audio).min(output_duration);
     let audio_source_end = (source_trim + (timeline_audio_end - lead_in).max(0)).min(audio_duration);
+    if audio_source_end <= source_trim {
+        return Err("The selected audio offset and output duration leave no audible soundtrack overlap");
+    }
 
     let video_tail_trim_ms = if request.video_duration_ms > output_duration_ms
         && request.visual_tail_policy == VisualTailPolicy::TrimVideo {
@@ -135,6 +138,16 @@ mod tests {
         let mut input = request(DurationPolicy::MatchVideo, 0, VisualTailPolicy::TrimVideo);
         input.audio_duration_ms = 0;
         assert!(plan_timeline(input).is_err());
+    }
+
+    #[test]
+    fn rejects_offset_that_removes_entire_soundtrack() {
+        let mut input = request(DurationPolicy::MatchVideo, -200_000, VisualTailPolicy::TrimVideo);
+        input.audio_duration_ms = 200_000;
+        assert!(plan_timeline(input).is_err());
+        let mut delayed = request(DurationPolicy::MatchVideo, 180_000, VisualTailPolicy::TrimVideo);
+        delayed.video_duration_ms = 180_000;
+        assert!(plan_timeline(delayed).is_err());
     }
 
     #[test]
