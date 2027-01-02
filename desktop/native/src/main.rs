@@ -22,7 +22,14 @@ enum VolumePath { Hardware, Software }
 
 fn format_playback_position(position_ns: u64) -> String {
     let total_seconds = position_ns / 1_000_000_000;
-    format!("{:02}:{:02}", total_seconds / 60, total_seconds % 60)
+    let hours = total_seconds / 3_600;
+    let minutes = (total_seconds % 3_600) / 60;
+    let seconds = total_seconds % 60;
+    if hours > 0 {
+        format!("{hours:02}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -931,13 +938,19 @@ impl eframe::App for BdsStudioApp {
                         self.video_assembly_status = Some(stage);
                         if let Some(result) = result {
                             match result {
-                                Ok(report) => self.video_demux_summary = Some(format!(
-                                    "Export complete · {} · {:.2} minutes · {}",
-                                    report.output_path.display(),
-                                    report.duration_ms as f64 / 60_000.0,
-                                    report.compatibility_audio
-                                )),
-                                Err(error) => self.video_error = Some(error),
+                                Ok(report) => {
+                                    self.video_assembly_status = Some("Export complete: 100%".to_owned());
+                                    self.video_demux_summary = Some(format!(
+                                        "Export complete · {} · {:.2} minutes · {}",
+                                        report.output_path.display(),
+                                        report.duration_ms as f64 / 60_000.0,
+                                        report.compatibility_audio
+                                    ));
+                                }
+                                Err(error) => {
+                                    self.video_assembly_status = Some("Export failed".to_owned());
+                                    self.video_error = Some(error);
+                                },
                             }
                             self.media_assembly_receiver = None;
                             self.media_assembly_cancel = None;
@@ -945,6 +958,16 @@ impl eframe::App for BdsStudioApp {
                     }
                     if let Some(status) = &self.video_assembly_status {
                         ui.colored_label(egui::Color32::LIGHT_BLUE, status);
+                        if let Some(percent) = status.strip_prefix("Exporting MP4: ")
+                            .and_then(|value| value.strip_suffix('%'))
+                            .and_then(|value| value.parse::<f32>().ok()) {
+                            ui.add(egui::ProgressBar::new((percent / 100.0).clamp(0.0, 0.99))
+                                .text(format!("{percent:.0}%")));
+                        } else if self.media_assembly_receiver.is_some() {
+                            ui.spinner();
+                        } else if status == "Export complete: 100%" {
+                            ui.add(egui::ProgressBar::new(1.0).text("100% · verified and published"));
+                        }
                     }
                     if self.media_assembly_receiver.is_some() && ui.button("Cancel export").clicked() {
                         if let Some(cancel) = &self.media_assembly_cancel {
@@ -1051,7 +1074,8 @@ mod tests {
     fn playback_position_format_is_minutes_and_seconds() {
         assert_eq!(format_playback_position(0), "00:00");
         assert_eq!(format_playback_position(61_999_999_999), "01:01");
-        assert_eq!(format_playback_position(3_600_000_000_000), "60:00");
+        assert_eq!(format_playback_position(3_600_000_000_000), "01:00:00");
+        assert_eq!(format_playback_position(3_661_000_000_000), "01:01:01");
     }
 
     fn policy(path: VolumePath) -> OutputPolicy {
