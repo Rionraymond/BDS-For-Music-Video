@@ -454,4 +454,84 @@ mod tests {
         assert!(text.lines().any(|line| line.contains("audio") && line.contains("aac")));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn exports_supported_compressed_soundtrack_formats_when_ffmpeg_is_available() {
+        let sequence = TEMPORARY_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "bds-audio-format-assembly-test-{}-{sequence}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let visual = root.join("visual.mp4");
+        let source_wav = root.join("source.wav");
+
+        let video_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "color=c=green:s=160x120:r=24", "-t", "1", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+            .arg(&visual).status();
+        let Ok(video_status) = video_status else {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        };
+        assert!(video_status.success(), "FFmpeg could not create MP4 visual fixture");
+
+        let wav_status = Command::new(ffmpeg_path())
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "sine=frequency=523:sample_rate=48000", "-t", "1", "-c:a", "pcm_s16le"])
+            .arg(&source_wav).status().unwrap();
+        assert!(wav_status.success(), "FFmpeg could not create WAV source fixture");
+
+        let formats: [(&str, &[&str]); 5] = [
+            ("flac", &["-c:a", "flac"]),
+            ("mp3", &["-c:a", "libmp3lame"]),
+            ("m4a", &["-c:a", "aac"]),
+            ("aac", &["-c:a", "aac", "-f", "adts"]),
+            ("ogg", &["-c:a", "libvorbis"]),
+        ];
+
+        for (extension, codec_args) in formats {
+            let soundtrack = root.join(format!("soundtrack.{extension}"));
+            let output = root.join(format!("assembled-{extension}.mp4"));
+            let mut encode = Command::new(ffmpeg_path());
+            encode.args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+                .arg(&source_wav)
+                .args(["-t", "1"])
+                .args(codec_args)
+                .arg(&soundtrack);
+            let encode_status = encode.status().unwrap();
+            assert!(encode_status.success(), "FFmpeg could not create {extension} soundtrack fixture");
+
+            let options = AssemblyOptions {
+                visual_path: visual.clone(),
+                audio_path: soundtrack,
+                output_path: output.clone(),
+                audio_offset_ms: 0,
+                duration_policy: DurationPolicy::MatchVideo,
+                visual_tail_policy: VisualTailPolicy::TrimVideo,
+                compatibility_audio_bitrate: "96k".into(),
+            };
+            let report = assemble_mp4(&options, |_| {})
+                .unwrap_or_else(|error| panic!("{extension} soundtrack export failed: {error}"));
+            assert!(output.is_file(), "{extension} soundtrack did not produce an MP4");
+            assert!(report.duration_ms >= 900 && report.duration_ms <= 1_100);
+
+            let probe = Command::new(ffprobe_path())
+                .args(["-v", "error", "-show_entries", "stream=codec_type,codec_name",
+                    "-of", "csv=p=0"])
+                .arg(&output).output().unwrap();
+            assert!(probe.status.success(), "FFprobe could not inspect {extension} output");
+            let streams = String::from_utf8_lossy(&probe.stdout).to_ascii_lowercase();
+            assert!(streams.lines().any(|line| line.split(',').any(|field| field.trim() == "video")),
+                "{extension} output has no video stream");
+            assert!(streams.lines().any(|line| {
+                let fields = line.split(',').map(str::trim).collect::<Vec<_>>();
+                fields.contains(&"audio") && fields.contains(&"aac")
+            }), "{extension} output has no AAC compatibility stream");
+        }
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
 }
