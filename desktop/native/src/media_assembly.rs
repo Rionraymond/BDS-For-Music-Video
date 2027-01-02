@@ -1,8 +1,10 @@
 //! MP4 compatibility export pipeline for assembling a visual source and soundtrack.
 //! BDS-native audio remains a sidecar until a formally specified MP4 sample-entry mapping exists.
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -129,21 +131,52 @@ where F: FnMut(&str) {
         }
     }
     command.arg("-c:a").arg("aac").arg("-b:a").arg(&options.compatibility_audio_bitrate)
-        .arg("-movflags").arg("+faststart").arg(&temporary).stdin(Stdio::null());
+        .arg("-movflags").arg("+faststart").arg("-progress").arg("pipe:1").arg("-nostats")
+        .arg(&temporary).stdin(Stdio::null());
     progress("Starting FFmpeg compatibility export…");
     // Drain FFmpeg diagnostics to a file instead of a bounded pipe. A full stderr
     // pipe can otherwise block FFmpeg while the UI thread waits for process exit.
     let log_file = std::fs::File::create(&diagnostic_log)
         .map_err(|e| format!("Could not create FFmpeg diagnostic log: {e}"))?;
-    let mut child = command.stdout(Stdio::null()).stderr(Stdio::from(log_file)).spawn()
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::from(log_file)).spawn()
         .map_err(|e| {
             let _ = std::fs::remove_file(&diagnostic_log);
             format!("Could not start bundled/system FFmpeg: {e}")
         })?;
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = std::fs::remove_file(&temporary);
+            let _ = std::fs::remove_file(&diagnostic_log);
+            return Err("Could not read FFmpeg progress stream".into());
+        }
+    };
+    let (progress_tx, progress_rx) = mpsc::channel::<String>();
+    let progress_reader = std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().flatten() {
+            if progress_tx.send(line).is_err() { break; }
+        }
+    });
+    let mut last_percent = 0u64;
     loop {
+        while let Ok(line) = progress_rx.try_recv() {
+            if let Some(value) = line.strip_prefix("out_time=") {
+                if let Some(elapsed_ms) = parse_ffmpeg_time_ms(value) {
+                    let percent = ((elapsed_ms.saturating_mul(100)) / plan.output_duration_ms.max(1)).min(99);
+                    if percent > last_percent {
+                        last_percent = percent;
+                        progress(&format!("Exporting MP4: {percent}%"));
+                    }
+                }
+            }
+        }
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
+            drop(progress_rx);
+            let _ = progress_reader.join();
             let _ = std::fs::remove_file(&temporary);
             let _ = std::fs::remove_file(&diagnostic_log);
             return Err("Export cancelled by user".into());
@@ -154,6 +187,8 @@ where F: FnMut(&str) {
             Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                drop(progress_rx);
+                let _ = progress_reader.join();
                 let _ = std::fs::remove_file(&temporary);
                 let _ = std::fs::remove_file(&diagnostic_log);
                 return Err(format!("Could not monitor FFmpeg export: {error}"));
@@ -165,13 +200,14 @@ where F: FnMut(&str) {
         let _ = std::fs::remove_file(&diagnostic_log);
         format!("Could not collect FFmpeg export result: {e}")
     })?;
+    let _ = progress_reader.join();
     let stderr = std::fs::read_to_string(&diagnostic_log).unwrap_or_default();
     let _ = std::fs::remove_file(&diagnostic_log);
     if !status.success() {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("FFmpeg export failed: {}", stderr.lines().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
     }
-    progress("Verifying generated MP4…");
+    progress("Export complete: 100%. Verifying generated MP4…");
     let mut file = std::fs::File::open(&temporary).map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Cannot open temporary MP4: {e}") })?;
     crate::video_inspection::inspect_mp4(&mut file).map_err(|e| {
         let _ = std::fs::remove_file(&temporary);
@@ -202,6 +238,19 @@ where F: FnMut(&str) {
         compatibility_audio: format!("AAC {}", options.compatibility_audio_bitrate),
         bds_sidecar: None,
     })
+}
+
+fn parse_ffmpeg_time_ms(value: &str) -> Option<u64> {
+    let mut parts = value.split(':');
+    let hours = parts.next()?.parse::<u64>().ok()?;
+    let minutes = parts.next()?.parse::<u64>().ok()?;
+    let seconds = parts.next()?.parse::<f64>().ok()?;
+    if parts.next().is_some() || !seconds.is_finite() || seconds < 0.0 || minutes >= 60 || seconds >= 60.0 {
+        return None;
+    }
+    Some(hours.saturating_mul(3_600_000)
+        .saturating_add(minutes.saturating_mul(60_000))
+        .saturating_add((seconds * 1000.0).round() as u64))
 }
 
 fn publish_output(temporary: &Path, destination: &Path) -> Result<(), String> {
@@ -248,6 +297,14 @@ mod tests {
         let second = temporary_output(path);
         assert_ne!(first, second);
         assert!(first.file_name().unwrap().to_string_lossy().starts_with(&format!(".final.mp4.{}.", std::process::id())));
+    }
+
+    #[test]
+    fn parses_ffmpeg_progress_timestamps() {
+        assert_eq!(parse_ffmpeg_time_ms("00:00:01.250"), Some(1250));
+        assert_eq!(parse_ffmpeg_time_ms("01:02:03.500"), Some(3_723_500));
+        assert_eq!(parse_ffmpeg_time_ms("bad"), None);
+        assert_eq!(parse_ffmpeg_time_ms("00:61:00.000"), None);
     }
 
     #[test]
