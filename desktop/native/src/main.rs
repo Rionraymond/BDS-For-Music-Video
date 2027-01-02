@@ -1012,8 +1012,8 @@ impl eframe::App for BdsStudioApp {
                     }
                     ui.weak("This first export path supports WAV/FLAC/MP3/M4A/AAC/OGG soundtracks. BDS-native decoding and a standards-defined BDS-in-MP4 track are not connected yet; retain the original .bds as the high-quality soundtrack master.");
                     ui.add_space(8.0);
-                    ui.weak("This stage reads MP4 ftyp/moov metadata with a 32 MiB moov safety limit. It does not demux media samples, decode video/audio, or play the file yet.");
-                    ui.weak("Next: sample-table demux, decoder backend selection, bounded frame queue, then audio-master presentation scheduling.");
+                    ui.weak("The current export creates a standard MP4 with AAC compatibility audio. The original BDS soundtrack remains a separate master file; native BDS-in-MP4 mapping is not yet specified.");
+                    ui.weak("Video playback and live timeline preview are separate unfinished milestones; the current assembly path exports media without a real-time preview.");
                 }
                 ModulePage::Settings => {
                     ui.heading("Settings");
