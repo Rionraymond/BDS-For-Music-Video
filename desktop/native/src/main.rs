@@ -110,6 +110,9 @@ struct BdsStudioApp {
     video_error: Option<String>,
     video_assembly_status: Option<String>,
     media_assembly_receiver: Option<Receiver<(String, Option<Result<media_assembly::AssemblyReport, String>>)>>,
+    video_audio_offset_ms: i64,
+    video_match_audio_duration: bool,
+    video_compatibility_bitrate_kbps: u32,
 }
 
 impl Default for BdsStudioApp {
@@ -161,6 +164,9 @@ impl Default for BdsStudioApp {
             video_error: None,
             video_assembly_status: None,
             media_assembly_receiver: None,
+            video_audio_offset_ms: 0,
+            video_match_audio_duration: true,
+            video_compatibility_bitrate_kbps: 96,
         }
     }
 }
@@ -940,6 +946,19 @@ impl eframe::App for BdsStudioApp {
                     ui.separator();
                     ui.heading("Create music video");
                     ui.label("Combine a visual source with a soundtrack and export a standard MP4 with AAC compatibility audio.");
+                    ui.horizontal(|ui| {
+                        ui.label("Audio offset (ms)");
+                        ui.add(egui::DragValue::new(&mut self.video_audio_offset_ms).speed(10).range(-600_000..=600_000));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Output duration");
+                        ui.radio_value(&mut self.video_match_audio_duration, true, "Match soundtrack");
+                        ui.radio_value(&mut self.video_match_audio_duration, false, "Match visual");
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("AAC compatibility bitrate");
+                        ui.add(egui::Slider::new(&mut self.video_compatibility_bitrate_kbps, 64..=192).suffix(" kbps"));
+                    });
                     if ui.button("Assemble music video…").clicked() {
                         let visual = rfd::FileDialog::new()
                             .add_filter("Visual source", &["mp4", "m4v", "mov", "png", "jpg", "jpeg", "webp"])
@@ -957,10 +976,14 @@ impl eframe::App for BdsStudioApp {
                                     .set_file_name(&suggested).save_file() {
                                     let options = media_assembly::AssemblyOptions {
                                         visual_path, audio_path, output_path,
-                                        audio_offset_ms: 0,
-                                        duration_policy: video_audio_assembly::DurationPolicy::MatchAudio,
+                                        audio_offset_ms: self.video_audio_offset_ms,
+                                        duration_policy: if self.video_match_audio_duration {
+                                            video_audio_assembly::DurationPolicy::MatchAudio
+                                        } else {
+                                            video_audio_assembly::DurationPolicy::MatchVideo
+                                        },
                                         visual_tail_policy: video_audio_assembly::VisualTailPolicy::HoldLastFrame,
-                                        compatibility_audio_bitrate: "96k".into(),
+                                        compatibility_audio_bitrate: format!("{}k", self.video_compatibility_bitrate_kbps),
                                     };
                                     self.video_error = None;
                                     self.video_assembly_status = Some("Preparing export…".to_owned());
