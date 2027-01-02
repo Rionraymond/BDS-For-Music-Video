@@ -207,7 +207,7 @@ where F: FnMut(&str) {
         let _ = std::fs::remove_file(&temporary);
         return Err(format!("FFmpeg export failed: {}", stderr.lines().rev().take(8).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")));
     }
-    progress("Export complete: 100%. Verifying generated MP4…");
+    progress("Encoding complete. Verifying generated MP4…");
     let mut file = std::fs::File::open(&temporary).map_err(|e| { let _ = std::fs::remove_file(&temporary); format!("Cannot open temporary MP4: {e}") })?;
     crate::video_inspection::inspect_mp4(&mut file).map_err(|e| {
         let _ = std::fs::remove_file(&temporary);
@@ -232,6 +232,7 @@ where F: FnMut(&str) {
         return Err(format!("Export verification failed: expected a video stream and AAC audio stream, got: {}", streams.trim()));
     }
     publish_output(&temporary, &options.output_path)?;
+    progress("Export complete: 100%");
     Ok(AssemblyReport {
         output_path: options.output_path.clone(),
         duration_ms: plan.output_duration_ms,
