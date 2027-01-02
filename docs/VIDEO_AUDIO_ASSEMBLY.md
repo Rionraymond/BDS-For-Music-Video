@@ -16,8 +16,9 @@ Add a first-class **Video + Audio** assembly workflow inside the existing BDS Vi
 7. Validate the resulting container, track presence, durations, timestamps, and audio/video synchronization before reporting success.
 
 ## BDS-native output policy
-- The primary soundtrack must remain in the BDS-native representation for playback in BDS Studio.
-- MP4 compatibility audio remains a separate, lower-bitrate lossy audio track so ordinary players can still produce sound. Do not label a lossy stream as PCM.
+- When the selected source is BDS, BDS Studio decodes it in bounded blocks to a temporary PCM WAV for AAC compatibility encoding, then removes that temporary file. The original `.bds` remains unchanged as the high-quality master sidecar.
+- MP4 compatibility audio remains a separate, lower-bitrate lossy AAC track so ordinary players can still produce sound. Do not label a lossy stream as PCM.
+- This is not native BDS-in-MP4 muxing: the BDS master is still a separate sidecar until a formal sample-entry/container mapping is specified and tested.
 - Keep the compatibility stream configurable, with a conservative default around 96 kbps; allow lower rates where appropriate.
 - Preserve source video quality by default: stream-copy/remux when the selected video codec and container permit it; otherwise make transcoding an explicit user choice.
 - The exact MP4 track/container representation for BDS audio must be specified and tested before calling it standards-compatible. Never silently replace the native BDS soundtrack with the compatibility stream.
@@ -32,7 +33,7 @@ Add a first-class **Video + Audio** assembly workflow inside the existing BDS Vi
 - Bound metadata/artwork/cover handling and report unsupported codecs clearly.
 
 ## Initial implementation stages
-1. **Media probe and source selection** — video, still image, BDS, FLAC and WAV; show technical properties and validate readable inputs.
+1. **Media probe and source selection** — video, still image, BDS, FLAC and WAV; show technical properties and validate readable inputs. BDS source decoding for the compatibility track is now connected through a bounded-memory decoder-to-temporary-WAV path.
 2. **Timeline planner** — duration policy, audio offset, trim/extend rules, timestamp calculations and unit tests.
 3. **Mux/remux engine** — package bundled FFmpeg, generate argument plans safely, stream-copy compatible video, create compatibility audio, and attach BDS-native audio according to the finalized container mapping.
 4. **Progress/cancellation and safe output** — background job, bounded logs, cancellation, temp output and rollback.
