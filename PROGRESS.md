@@ -379,3 +379,10 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Kept feature-status copy conservative: video preview/playback, device-level output qualification and other unfinished functions remain explicitly marked as in progress.
 - The preceding main commit `cd9ec4fe66701be3d5dc9cb595320ba04b8992fe` passed Windows Portable and BDS Video CI. Its Windows job built the release executable, bundled FFmpeg/FFprobe, assembled and uploaded `BDS-Studio-Portable` artifact ID `18466012477` (187,647,032 bytes; SHA-256 `23dd1028e3e813bce6cf608ed2393eba605edbc3862de808f2e6c2ca5601b5e4`).
 - The artifact is an experimental portable development build; clean-machine launch and real-media end-to-end qualification have not been completed. The graphite UI changes in the subsequent commit still require their own Windows CI run before they are included in a newly qualified package.
+
+## 2027-01-02 — Graphite UI portable build verified
+
+- The graphite UI foundation commit `7c9be7ff60eb221d099b8ec4967948128dd473db` passed all three workflows: Windows Portable, BDS Video CI and Reference Workbench CI.
+- Windows Portable artifact `BDS-Studio-Portable` is available as artifact ID `18466187536`, size 187,655,948 bytes, SHA-256 `234b1e70b5122093ca0c9898356ea6c1e7711e68312f9c9e57048ba5f8754501`. This package includes the graphite Overview dashboard and theme.
+- The build verifies compilation and package assembly; clean Windows machine launch, hardware/audio behavior and real-user media qualification remain outstanding.
+- Follow-up UI commit `4863496` organizes the Video workspace into a clearer inspection section, an explicitly non-functional preview placeholder, and a separate music-video assembly section. It does not claim that video preview/playback has been implemented; its Windows and cross-workspace CI are pending.
