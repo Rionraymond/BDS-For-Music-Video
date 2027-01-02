@@ -475,3 +475,12 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Refined the Overview hero copy and hierarchy. Existing media workflows and engine behavior were intentionally left unchanged.
 - This is a UI foundation/polish pass, not the final visual release. Per-page layout refinement, timeline interaction, waveform, real-time video preview and clean-Windows visual QA remain open.
 - Source commit: `9ff4bff0b4a7303b14b136e912ad5052ec183643`. Windows Portable and Rust/web CI must pass before this UI build is considered validated.
+
+
+## 2027-01-02 — UI memory-footprint pass
+
+- Released the decoded album-art RGBA buffer immediately after it is uploaded to the egui texture. The UI now retains the display texture rather than keeping an additional full CPU-side pixel copy for the entire playback session.
+- Kept embedded artwork decoding bounded to the existing 640×640 thumbnail limit; the texture remains available when navigating away from and back to the Player page.
+- Moved the fixed graphite theme/style initialization behind a one-time guard. The app no longer clones and reapplies the same egui style and visuals on every frame.
+- These are targeted reductions in avoidable UI-side allocations, not a claim that total process RAM has already fallen by a measured amount. The next Windows artifact and Task Manager comparison will provide the real measurement.
+- Source commit: `027adab0b357cdc966eee2d17db840d1dbb41ce0`. Windows Portable and BDS Video CI validation are pending.
