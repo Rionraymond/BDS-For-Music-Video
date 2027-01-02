@@ -10,6 +10,8 @@ pub struct Mp4Sample {
     pub offset: u64,
     pub size: u32,
     pub dts: u64,
+    /// Presentation timestamp in media timescale units (DTS + ctts offset).
+    pub pts: i64,
     pub duration: u32,
     pub is_sync: bool,
 }
@@ -79,6 +81,26 @@ fn parse_stsd(data: &[u8]) -> Result<String, String> {
     let first = entries.first().ok_or("stsd contains no sample description")?;
     if first.data.len() < 8 { return Err("Truncated sample description entry".into()); }
     Ok(String::from_utf8_lossy(&first.kind).into_owned())
+}
+
+fn parse_ctts(data: &[u8]) -> Result<Vec<(u32, i64)>, String> {
+    if data.len() < 8 { return Err("Truncated ctts atom".into()); }
+    let version = data[0];
+    if version > 1 { return Err("Unsupported ctts version".into()); }
+    let count = u32_at(data, 4)? as usize;
+    if count == 0 || count > MAX_TABLE_ENTRIES || 8usize.checked_add(count.checked_mul(8).ok_or("ctts entry overflow")?).ok_or("ctts length overflow")? > data.len() {
+        return Err("Invalid ctts entry count".into());
+    }
+    let mut entries = Vec::with_capacity(count);
+    for i in 0..count {
+        let at = 8 + i * 8;
+        let samples = u32_at(data, at)?;
+        if samples == 0 { return Err("ctts contains a zero sample count".into()); }
+        let raw = u32_at(data, at + 4)?;
+        let offset = if version == 0 { i64::from(raw) } else { i64::from(raw as i32) };
+        entries.push((samples, offset));
+    }
+    Ok(entries)
 }
 
 fn parse_stts(data: &[u8]) -> Result<Vec<(u32, u32)>, String> {
@@ -205,6 +227,17 @@ fn parse_track(trak: &[u8], wanted_id: u32, file_len: u64) -> Result<Option<Mp4S
         durations.extend(std::iter::repeat(delta).take(count as usize));
     }
     if durations.len() != sizes.len() { return Err("stts and stsz sample counts do not match".into()); }
+    let mut composition_offsets = Vec::with_capacity(sizes.len());
+    if let Some(ctts_data) = optional_child(stbl, b"ctts")? {
+        for (count, offset) in parse_ctts(ctts_data)? {
+            let next = composition_offsets.len().checked_add(count as usize).ok_or("ctts sample count overflow")?;
+            if next > sizes.len() { return Err("ctts describes more samples than stsz".into()); }
+            composition_offsets.extend(std::iter::repeat(offset).take(count as usize));
+        }
+        if composition_offsets.len() != sizes.len() { return Err("ctts and stsz sample counts do not match".into()); }
+    } else {
+        composition_offsets.resize(sizes.len(), 0);
+    }
     if mapping[0].first_chunk != 1 { return Err("stsc must begin at chunk 1".into()); }
     if mapping.last().unwrap().first_chunk as usize > chunks.len() {
         return Err("stsc references a chunk beyond the chunk-offset table".into());
@@ -230,7 +263,9 @@ fn parse_track(trak: &[u8], wanted_id: u32, file_len: u64) -> Result<Option<Mp4S
             let duration = durations[sample_index];
             let index = u32::try_from(sample_index + 1).map_err(|_| "Sample index overflow")?;
             let is_sync = sync.as_ref().map(|entries| entries.binary_search(&index).is_ok()).unwrap_or(true);
-            samples.push(Mp4Sample { index, offset: sample_offset, size, dts, duration, is_sync });
+            let pts = i64::try_from(dts).map_err(|_| "MP4 DTS exceeds signed PTS range")?
+                .checked_add(composition_offsets[sample_index]).ok_or("MP4 presentation timestamp overflow")?;
+            samples.push(Mp4Sample { index, offset: sample_offset, size, dts, pts, duration, is_sync });
             sample_offset = end;
             dts = dts.checked_add(duration as u64).ok_or("MP4 decode timestamp overflow")?;
             sample_index += 1;
@@ -384,7 +419,7 @@ mod tests {
 
     #[test]
     fn reads_sample_bytes_lazily() {
-        let sample = Mp4Sample { index: 1, offset: 3, size: 4, dts: 0, duration: 1, is_sync: true };
+        let sample = Mp4Sample { index: 1, offset: 3, size: 4, dts: 0, pts: 0, duration: 1, is_sync: true };
         let mut input = Cursor::new(b"0123456789".to_vec());
         assert_eq!(read_sample(&mut input, &sample).unwrap(), b"3456");
     }
