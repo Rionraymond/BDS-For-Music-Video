@@ -3,6 +3,8 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use crate::video_audio_assembly::{plan_timeline, DurationPolicy, TimelineRequest, VisualTailPolicy};
 
@@ -56,7 +58,16 @@ fn validate_bitrate(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn assemble_mp4<F>(options: &AssemblyOptions, mut progress: F) -> Result<AssemblyReport, String>
+pub fn assemble_mp4<F>(options: &AssemblyOptions, progress: F) -> Result<AssemblyReport, String>
+where F: FnMut(&str) {
+    assemble_mp4_cancellable(options, progress, Arc::new(AtomicBool::new(false)))
+}
+
+pub fn assemble_mp4_cancellable<F>(
+    options: &AssemblyOptions,
+    mut progress: F,
+    cancel: Arc<AtomicBool>,
+) -> Result<AssemblyReport, String>
 where F: FnMut(&str) {
     if !options.visual_path.is_file() { return Err("Visual source file does not exist".into()); }
     if !options.audio_path.is_file() { return Err("Soundtrack file does not exist".into()); }
@@ -112,7 +123,30 @@ where F: FnMut(&str) {
     command.arg("-c:a").arg("aac").arg("-b:a").arg(&options.compatibility_audio_bitrate)
         .arg("-movflags").arg("+faststart").arg(&temporary).stdin(Stdio::null());
     progress("Starting FFmpeg compatibility export…");
-    let output = command.output().map_err(|e| format!("Could not start bundled/system FFmpeg: {e}"))?;
+    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|e| format!("Could not start bundled/system FFmpeg: {e}"))?;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = std::fs::remove_file(&temporary);
+            return Err("Export cancelled by user".into());
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(120)),
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = std::fs::remove_file(&temporary);
+                return Err(format!("Could not monitor FFmpeg export: {error}"));
+            }
+        }
+    }
+    let output = child.wait_with_output().map_err(|e| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("Could not collect FFmpeg export result: {e}")
+    })?;
     if !output.status.success() {
         let _ = std::fs::remove_file(&temporary);
         let stderr = String::from_utf8_lossy(&output.stderr);
