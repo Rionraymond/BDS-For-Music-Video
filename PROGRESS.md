@@ -494,3 +494,10 @@ The current UI is an application-shell foundation only. Converter, audio playbac
 - Source commit: `b7ee184272841b4782b644303f15c6ead36e4749`.
 - The previous memory/UI checkpoint Windows Portable run `53316510659` and BDS Video CI run `53316510631` both completed successfully. Those runs validate the preceding commit, not this new scroll/glass change; fresh CI validation is required.
 - Visual QA on a live Windows desktop and before/after RAM measurement are still outstanding.
+
+## 2027-01-02 — Scroll closure correction
+
+- The first CI run after adding the central workspace ScrollArea exposed a missing closing brace around the page match expression. Both Windows native tests and Linux Rust tests caught the same compile error before packaging.
+- Corrected the closure/match delimiter structure in `desktop/native/src/main.rs`.
+- Fix commit: `e2e2405c092c352dbe80975d37a32568ef07b0c0`.
+- The earlier BDS Video web job passed; native build validation is pending on the corrected commit.
